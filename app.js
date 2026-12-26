@@ -1,6 +1,6 @@
 'use strict';
 /* FIDE Satranç Turnuva Simülatörü
- * Bağımlılıklar: lib/chess.js (kurallar), lib/eco.js (açılışlar), lib/stockfish.js (Web Worker) */
+ * Bağımlılıklar: lib/chess.js (kurallar), lib/eco.js (açılışlar), lib/stockfish.js (Web Worker), ag.js (iki kişilik ağ maçı) */
 
 // ============================================================ Sabitler
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -172,7 +172,8 @@ let marks = new Map();      // sağ tık işaretleri: "e2e4" (ok) ya da "e4" (ka
 let marksPos = null;        // işaretlerin çizildiği konum
 let markDrag = null;        // sağ tuş basılıyken {from,to,color,id}
 
-function newGame({ level = settings.level, color = settings.color, tc = settings.tc, fen = START_FEN, idle = false } = {}) {
+function newGame({ level = settings.level, color = settings.color, tc = settings.tc, fen = START_FEN, idle = false, net = false } = {}) {
+  if (!net && G?.net) Net.detach();
   for (const e of [gameEngine, coachEngine]) { e.cancel(); e.revive(); }
   const [min, inc] = tc.split('+').map(Number);
   const chess = new Chess(fen);
@@ -184,6 +185,7 @@ function newGame({ level = settings.level, color = settings.color, tc = settings
     clocks: { w: min * 60000, b: min * 60000 },
     clockOn: false, lastTick: performance.now(), turnStart: performance.now(),
     id: null, names: null, summaryWhenDone: false,
+    net: null,               // ağ maçında {analysis}
   };
   flipped = color === 'b';
   selected = premove = null;
@@ -212,7 +214,7 @@ function tick() {
   if (G.clockOn && !G.over) {
     const side = sideToMove();
     G.clocks[side] = Math.max(0, G.clocks[side] - (now - G.lastTick));
-    if (G.clocks[side] === 0) { G.lastTick = now; flagFall(side); return; }
+    if (G.clocks[side] === 0 && !G.net) { G.lastTick = now; flagFall(side); return; }     // ağ maçında süreyi sunucu bitirir
   }
   G.lastTick = now;
   renderClocks();
@@ -261,6 +263,7 @@ function applyMove({ from, to, promotion }, animate = true) {
   if (color === G.user) selected = null;
 
   checkEnd();
+  if (G.net && color === G.user) Net.sendMove();
   render(animate);
   analyse();
   if (!G.over) {
@@ -293,7 +296,7 @@ function finish(result, reason, termination = 'normal') {
 }
 
 async function engineTurn() {
-  if (G.over || sideToMove() === G.user) return;
+  if (G.net || G.over || sideToMove() === G.user) return;
   const game = G, ply = G.moves.length, lv = LEVELS[G.level], began = performance.now();
   const fresh = G.fresh;
   G.fresh = false;
@@ -331,10 +334,11 @@ function tryPremove() {
 
 /** Oyunu k. yarım hamleye geri sarar ve oradan sürdürür. */
 function truncate(k) {
+  if (G.net) Net.detach();
   gameEngine.cancel();
   while (G.moves.length > k) { G.chess.undo(); G.moves.pop(); G.pos.pop(); }
   // Biten ya da kayıttan açılan maçtan devam edilirse eski kayıt korunur, yeni maç ayrı kaydedilir
-  if (G.over) { G.id = null; G.date = new Date(); G.names = null; G.summaryWhenDone = G.savedDone = false; }
+  if (G.over) { G.id = G.netId = null; G.date = new Date(); G.names = null; G.summaryWhenDone = G.savedDone = false; }
   G.over = null;
   G.fresh = true;
   G.clocks = k ? { ...G.moves[k - 1].clocks } : { w: G.base, b: G.base };
@@ -360,6 +364,7 @@ let coachTask = null;
 
 /** Eksik değerlendirmeleri sırayla tamamlar; hepsi bitince istenirse tehdidi hesaplar. */
 function analyse() {
+  if (Net.hidden()) return;
   // Biten oyunun son konumu hesap gerektirmez; sıra beklemeden gösterilir
   const end = G.pos.length - 1;
   if (G.over && !G.pos[end].ev?.done) { const t = terminalEval(end); if (t) { G.pos[end].ev = t; classify(end - 1); } }
@@ -808,6 +813,7 @@ function renderControls() {
   $('btnSave').disabled = n < 2;
   $('btnPgnSave').disabled = $('btnPgnCopy').disabled = n === 0;
   renderSettings();
+  Net.render();
 }
 
 const resultText = r => (r === '*' ? '' : `${r.replace('1/2-1/2', '½-½')} · `);
@@ -818,6 +824,7 @@ function renderStatus() {
     t = `${resultText(G.over.result)}${G.over.reason}${done < G.pos.length ? ` · Analiz ediliyor ${done}/${G.pos.length}` : ''}`;
   }
   else if (!live()) t = 'Geçmiş konumu inceliyorsunuz';
+  else if (Net.statusText()) t = Net.statusText();
   else if (sideToMove() === G.user) t = G.chess.inCheck() ? 'Şah! Sıra sizde' : 'Sıra sizde';
   else t = premove ? 'Ön hamle hazır, rakip düşünüyor' : 'Rakip düşünüyor, ön hamle yapabilirsiniz';
   if ($('status').textContent !== t) $('status').textContent = t;
@@ -845,6 +852,7 @@ function renderAnalysis(moves = true) {
   $('anElo').textContent = G.over ? eloText(performanceElo(G.user)) : '';
   const m = annotatedMove();
   const best = $('anBest');
+  if (Net.hidden()) { $('anMove').textContent = 'Analiz maç bitince açılır.'; best.textContent = ''; return; }
   if (!m) { $('anMove').textContent = 'Hamleniz burada değerlendirilir.'; best.textContent = ''; return; }
   const k = G.moves.indexOf(m), before = G.pos[k];
   if (!m.cls) { $('anMove').textContent = `${m.san} değerlendiriliyor`; best.textContent = ''; return; }
@@ -1107,6 +1115,7 @@ function fenProblem(fen) {
   return null;
 }
 function loadFen() {
+  if (Net.blocks()) return;
   let fen = $('fenInput').value.trim().replace(/\s+/g, ' ');
   // Sık yapılan eksiklik: hamle sayaçları olmadan yapıştırılan FEN
   const parts = fen.split(' ');
@@ -1132,6 +1141,7 @@ function fillGameOver() {
   $('goAccUser').textContent = pct(accuracy(G.user));
   $('goAccEngine').textContent = pct(accuracy(other(G.user)));
   $('goEngineName').textContent = engineName();
+  Net.fillRematch();
   const mine = G.moves.filter(m => m.color === G.user);
   $('goCounts').innerHTML = Object.keys(CLASSES).map(k =>
     `<li>${badgeIcon(k)}${CLASSES[k].label}<b>${mine.filter(m => m.cls === k).length}</b></li>`).join('');
@@ -1152,7 +1162,7 @@ function packEval(ev) {
   return { ...ev, pv: undefined, lines: ev.lines.slice(0, 2).map((l, i) => ({ ...l, pv: i ? undefined : l.pv.slice(0, 6) })) };
 }
 function saveGame() {
-  G.id ??= `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  G.id ??= G.netId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const rec = {
     id: G.id, date: G.date.getTime(), user: G.user, level: G.level, tc: G.tc, startFen: G.startFen,
     names: G.names, over: G.over, clocks: G.clocks, opponent: engineName(),
@@ -1167,6 +1177,7 @@ function saveGame() {
 
 /** Kayıttan ya da PGN'den gelen maçı inceleme için açar; eksik analiz arka planda tamamlanır. */
 function openRecord(rec) {
+  if (Net.blocks()) return;
   if (!G.over && G.moves.length > 1) saveGame();       // süren maç kaybolmasın
   $('games').close();
   newGame({ level: LEVELS[rec.level] ? rec.level : settings.level, color: rec.user, tc: rec.tc, fen: rec.startFen, idle: true });
@@ -1190,6 +1201,7 @@ function openRecord(rec) {
 
 function importPgn() {
   const fail = t => { $('pgnError').textContent = t; $('pgnError').hidden = !t; };
+  if (Net.blocks()) return;
   const text = $('pgnInput').value.trim().split(/\n(?=\[Event )/)[0];
   if (!text) return fail('Önce bir PGN yapıştırın veya dosya seçin.');
   const c = new Chess();
@@ -1249,7 +1261,7 @@ function changeSetup(patch) {
   Object.assign(settings, patch);
   saveSettings();
   // Hamle yapılmadıysa seviye ve saat hemen uygulanır; başlamış oyun bozulmaz
-  if (!G.moves.length && sideToMove() === G.user && settings.color === G.user) newGame({ fen: G.startFen });
+  if (!G.net && !G.moves.length && sideToMove() === G.user && settings.color === G.user) newGame({ fen: G.startFen });
   else renderSettings();
 }
 function customTime() {
@@ -1287,7 +1299,7 @@ function init() {
     renderStrips();
     renderSettings();
   });
-  on('btnNew', () => newGame());
+  on('btnNew', () => { if (!Net.blocks()) newGame(); });
   on('btnFenLoad', loadFen);
   on('btnFenCopy', () => copyText(G.pos[G.view].fen, 'FEN kopyalandı.'));
 
@@ -1298,9 +1310,9 @@ function init() {
   on('btnFlip', () => { flipped = !flipped; cancelDrag(); closePromo(); render(false); for (const [sq, p] of pieceEls) { p.el.classList.add('instant'); place(p.el, sq); } });
   pick('moves', '.mv[data-ply]', b => goTo(+b.dataset.ply));
   on('btnContinue', () => { if (!$('btnContinue').disabled) truncate(G.view); });
-  on('btnUndo', () => { const k = undoTarget(); if (k >= 0) truncate(k); });
+  on('btnUndo', () => { if (G.net) { Net.undo(); return; } const k = undoTarget(); if (k >= 0) truncate(k); });
   on('btnForce', () => gameEngine.hurry());
-  on('btnResign', () => { if (!G.over && G.moves.length) finish(G.user === 'w' ? '0-1' : '1-0', 'Terk'); });
+  on('btnResign', () => { if (G.net) Net.resign(); else if (!G.over && G.moves.length) finish(G.user === 'w' ? '0-1' : '1-0', 'Terk'); });
   on('btnPgnCopy', () => copyText(buildPgn(), 'PGN kopyalandı.'));
   on('btnPgnSave', () => {
     const url = URL.createObjectURL(new Blob([buildPgn()], { type: 'application/x-chess-pgn' }));
@@ -1320,7 +1332,7 @@ function init() {
     saveSettings();
     newGame({ fen: G.startFen });
   };
-  on('goSame', () => rematch(G.user));
+  on('goSame', () => { if (G.net) Net.rematch(); else rematch(G.user); });
   on('goSwap', () => rematch(other(G.user)));
   on('btnSummary', openGameOver);
   on('btnSave', () => { if (saveGame()) toast('Maç kaydedildi. "Maçlarım" bölümünden açabilirsiniz.'); });
@@ -1367,6 +1379,7 @@ function init() {
   newGame();
   setInterval(tick, 100);
   if (location.protocol === 'file:') engineFailed();
+  Net.init();
 }
 
 init();

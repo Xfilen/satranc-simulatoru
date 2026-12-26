@@ -1,6 +1,6 @@
 # FIDE Satranç Turnuva Simülatörü
 
-Tamamen tarayıcıda çalışan, sunucu gerektirmeyen satranç antrenman uygulaması. Derleme adımı yoktur.
+Tarayıcıda çalışan satranç antrenman uygulaması. Bilgisayara karşı oynamak ve analiz için sunucu gerekmez; aynı ağdaki iki kişi de küçük bir yerel sunucuyla karşılıklı oynayabilir. Derleme adımı yoktur.
 
 ## GitHub Pages'te yayınlama
 
@@ -10,13 +10,25 @@ Tamamen tarayıcıda çalışan, sunucu gerektirmeyen satranç antrenman uygulam
 
 ## Bilgisayarda çalıştırma
 
-`index.html` dosyasına çift tıklamak yetmez: tarayıcılar `file://` sayfalarında Web Worker'a izin vermez. Bu klasörde bir yerel sunucu başlatın:
+`Baslat.bat` dosyasına çift tıklayın (bilgisayarda [Python](https://www.python.org/downloads/) kurulu olmalı). Oyun tarayıcıda `http://localhost:8000` adresinde açılır. Elle başlatmak için:
 
 ```powershell
-python -m http.server 8000
+python sunucu.py
 ```
 
-Ardından `http://localhost:8000` adresini açın.
+`index.html` dosyasına çift tıklamak yetmez: tarayıcılar `file://` sayfalarında Web Worker'a izin vermez.
+
+## Aynı ağda iki kişilik maç
+
+1. Bir bilgisayarda `Baslat.bat` dosyasını açın. Windows güvenlik duvarı sorarsa **Özel ağlar** için izin verin.
+2. Üstteki **2 Kişilik** düğmesinden saati ve rengi seçip **Maç Kur** deyin.
+3. Aynı Wi-Fi ağındaki diğer telefon ya da bilgisayarda, ekranda yazan adresi (örneğin `http://192.168.1.5:8000`) açıp **Katıl** deyin.
+
+- Aynı bilgisayarda denemek için ikinci bir tarayıcı sekmesinde `http://localhost:8000` adresini açmak yeterlidir.
+- Ön hamle, saat, canlı analiz, "Maçlarım" kaydı ve PGN iki kişilik maçta da çalışır. Maçı kuran kişi canlı analizi iki taraf için birden kapatabilir; o zaman analiz maç bitince açılır.
+- Hamle geri alma, beraberlik ve rövanş karşı tarafın onayına bağlıdır.
+- Sayfa yenilenirse ya da bağlantı koparsa maça kaldığı yerden dönülür; saat bu sırada işlemeye devam eder.
+- Bu mod GitHub Pages adresinde çalışmaz, çünkü orada iki oyuncuyu buluşturacak bir sunucu yoktur. Sunucuyu yalnız güvendiğiniz ağlarda açın: ağdaki herkes sayfayı açıp bekleyen maça katılabilir.
 
 ## Kısayollar
 
@@ -32,6 +44,7 @@ Ardından `http://localhost:8000` adresini açın.
 | Dosya | İçerik |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | Uygulama |
+| `ag.js`, `sunucu.py`, `Baslat.bat` | İki kişilik ağ maçı: tarayıcı tarafı, yerel sunucu ve başlatıcı |
 | `lib/stockfish.js`, `lib/stockfish.wasm` | Stockfish 19 lite, tek iş parçacıklı (SharedArrayBuffer gerekmez) |
 | `lib/chess.js` | chess.js 1.4.0, kural denetimi |
 | `lib/eco.js` | 3.864 konumluk ECO açılış tablosu |
@@ -44,6 +57,7 @@ Ardından `http://localhost:8000` adresini açın.
 - **Hamle notları** kazanma olasılığındaki kayba göre verilir: %5'in altı İyi, %5-10 Şüpheli, %10-20 Hata, %20 ve üzeri Büyük Hata. Harika, ikinci en iyi hamleden en az %10 iyi olan tek hamledir; Parlak, konumu bozmayan bir taş fedasıdır.
 - **Tahmini Elo**, hamle başına ortalama santipiyon kaybından (`ACPL`) `3100 × e^(-0,01 × ACPL)` ile hesaplanır ve en az 10 hamle ister. Bilinen güçteki Stockfish seviyeleriyle denendi: ortalamalar güçle birlikte artıyor, ama tek maçta 300-400 puan, bazen daha fazla sapabiliyor.
 - **Maçlarım**: biten maçlar tarayıcının `localStorage` alanına kaydedilir. PGN yapıştırarak başka yerde oynanan maçlar da analiz edilebilir.
+- **Ağ maçında** kuralları iki tarayıcı da denetler; hamle sırası, saat ve maçın bitişi için sunucunun durumu geçerlidir.
 - **Saat** ilk hamle yapılınca işlemeye başlar.
 
 ## Lisanslar

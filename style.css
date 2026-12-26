@@ -276,6 +276,27 @@ dialog h2 { font-size: 26px; font-weight: 700; color: var(--text); margin: 0; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---------- İki kişilik ağ maçı ---------- */
+.net p, .net ol { margin-bottom: 12px; }
+.net ol { padding-left: 22px; }
+.net li { overflow-wrap: anywhere; }
+.net ol li { display: list-item; border: 0; padding: 3px 0; }
+.net a { color: var(--accent-hi); }
+.net h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 16px 0 6px; }
+.net-field { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.net input[type="text"], .net select {
+  background: #111; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; color: var(--text); font: inherit; min-width: 0;
+}
+.net-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.net-form .primary { margin-left: auto; }
+.net-url { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+.net-url code { font: 600 21px Consolas, "Cascadia Mono", monospace; color: var(--accent-hi); overflow-wrap: anywhere; user-select: all; }
+.offer {
+  position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 49;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px);
+  background: #2b2b2b; border: 1px solid var(--accent-hi); border-radius: 10px; padding: 11px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+}
+
 /* ---------- Kısa ekranlar (1366x768 vb.) ---------- */
 @media (max-height: 820px) and (min-width: 1101px) {
   .topbar { padding-block: 5px; }

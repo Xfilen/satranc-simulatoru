@@ -7,13 +7,14 @@
 <meta name="description" content="Tarayıcıda çalışan FIDE kurallı satranç turnuva simülatörü: 9 seviye Stockfish, turnuva saatleri ve canlı hamle analizi.">
 <title>FIDE Satranç Turnuva Simülatörü</title>
 <link rel="icon" href="pieces/staunton/wN.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body data-board="green">
 
 <header class="topbar">
   <h1>FIDE Satranç Turnuva Simülatörü</h1>
   <p id="status" class="status" role="status"></p>
+  <button id="btnNet" class="btn" type="button">2 Kişilik</button>
   <button id="btnGames" class="btn" type="button">Maçlarım</button>
   <button id="btnFullscreen" class="btn" type="button">Tam Ekran Yap</button>
 </header>
@@ -117,6 +118,7 @@
       <div class="row">
         <button id="btnUndo" class="btn" type="button">Hamleyi Geri Al</button>
         <button id="btnForce" class="btn" type="button" title="Motor düşünmeyi keser ve hemen oynar">Hemen Oynat</button>
+        <button id="btnDraw" class="btn" type="button" hidden>Beraberlik Öner</button>
         <button id="btnResign" class="btn danger" type="button">Terk Et</button>
         <button id="btnSummary" class="btn" type="button" hidden>Maç Özeti</button>
       </div>
@@ -183,10 +185,56 @@
   <p class="hint">Maçlar yalnızca bu tarayıcıda saklanır. Site verilerini silerseniz onlar da silinir; önemli maçları PGN olarak indirin.</p>
 </dialog>
 
+<dialog id="net" class="games net" aria-labelledby="netTitle">
+  <div class="games-head"><h2 id="netTitle">İki kişilik maç</h2><button id="netClose" class="btn" type="button">Kapat</button></div>
+
+  <div id="net-none">
+    <p>Aynı Wi-Fi ağındaki iki cihazla karşılıklı oynayabilirsiniz. Bunun için oyunun bir bilgisayarda çalışması gerekir:</p>
+    <ol>
+      <li><a href="https://github.com/Xfilen/satranc-simulatoru/archive/refs/heads/main.zip">Projeyi indirin</a> ve zip dosyasını açın.</li>
+      <li><b>Baslat.bat</b> dosyasına çift tıklayın (bilgisayarda <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> kurulu olmalı).</li>
+      <li>Diğer telefon ya da bilgisayarda, açılan pencerede yazan adrese girin.</li>
+    </ol>
+  </div>
+
+  <div id="net-lobby" hidden>
+    <label class="net-field">Adınız <input id="netName" type="text" maxlength="20" placeholder="Oyuncu" autocomplete="off"></label>
+    <h3>Bekleyen maçlar</h3>
+    <ul id="netRooms"></ul>
+    <h3>Yeni maç</h3>
+    <div class="net-form">
+      <label class="net-field">Saat <select id="netTime"></select></label>
+      <label class="net-field">Renginiz <select id="netColor"><option value="">Rastgele</option><option value="w">Beyaz</option><option value="b">Siyah</option></select></label>
+      <button id="netCreate" class="btn primary" type="button">Maç Kur</button>
+    </div>
+    <label class="switch best"><input id="netAnalysis" type="checkbox" checked><span class="track"></span>Maç sırasında analiz açık (iki oyuncu için de)</label>
+  </div>
+
+  <div id="net-wait" hidden>
+    <p>Rakip bekleniyor. Diğer cihaz aynı Wi-Fi ağındayken tarayıcısında bu adresi açsın:</p>
+    <div class="net-url"><code id="netUrl"></code><button id="netCopy" class="btn" type="button">Kopyala</button></div>
+    <p id="netUrlAlt" class="hint"></p>
+    <p class="hint">Windows güvenlik duvarı sorarsa özel ağlar için izin verin.</p>
+    <button id="netCancel" class="btn" type="button">Vazgeç</button>
+  </div>
+
+  <div id="net-match" hidden>
+    <p id="netMatch"></p>
+    <button id="netLeave" class="btn danger" type="button">Maçtan Ayrıl</button>
+  </div>
+</dialog>
+
+<div id="offerBar" class="offer" role="alert" hidden>
+  <span id="offerText"></span>
+  <button id="offerYes" class="btn primary" type="button">Kabul Et</button>
+  <button id="offerNo" class="btn" type="button">Reddet</button>
+</div>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="lib/chess.js"></script>
 <script src="lib/eco.js"></script>
-<script src="app.js?v=2"></script>
+<script src="ag.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
