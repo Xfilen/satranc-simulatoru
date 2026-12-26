@@ -1,0 +1,54 @@
+# FIDE Satranç Turnuva Simülatörü
+
+Tamamen tarayıcıda çalışan, sunucu gerektirmeyen satranç antrenman uygulaması. Derleme adımı yoktur.
+
+## GitHub Pages'te yayınlama
+
+1. Bu klasörün tüm içeriğini (`lib` ve `pieces` dahil) bir GitHub deposunun kök dizinine yükleyin.
+2. Depoda **Settings → Pages → Build and deployment** bölümünde **Deploy from a branch**, dal olarak `main` ve klasör olarak `/ (root)` seçin.
+3. Birkaç dakika sonra uygulama `https://KULLANICI.github.io/DEPO/` adresinde açılır.
+
+## Bilgisayarda çalıştırma
+
+`index.html` dosyasına çift tıklamak yetmez: tarayıcılar `file://` sayfalarında Web Worker'a izin vermez. Bu klasörde bir yerel sunucu başlatın:
+
+```powershell
+python -m http.server 8000
+```
+
+Ardından `http://localhost:8000` adresini açın.
+
+## Kısayollar
+
+| Tuş | İşlev |
+| --- | --- |
+| ← / → | Önceki / sonraki hamle |
+| Home / End | Başlangıç / son konum |
+| Esc veya sağ tık | Seçimi ve ön hamleyi iptal et |
+
+## Dosyalar
+
+| Dosya | İçerik |
+| --- | --- |
+| `index.html`, `style.css`, `app.js` | Uygulama |
+| `lib/stockfish.js`, `lib/stockfish.wasm` | Stockfish 19 lite, tek iş parçacıklı (SharedArrayBuffer gerekmez) |
+| `lib/chess.js` | chess.js 1.4.0, kural denetimi |
+| `lib/eco.js` | 3.864 konumluk ECO açılış tablosu |
+| `pieces/` | SVG taş setleri |
+
+## Nasıl çalışır
+
+- **Oyun motoru** seçilen seviyenin `Skill Level` ve `UCI_Elo` değerleriyle, `go wtime … btime … winc … binc …` komutuyla oynar. Stockfish'te `UCI_Elo` etkinken gücü o belirler. Elo sınırlı motorda uzun düşünmek gücü artırmadığı için hamle süresine `kalan süre / 75 + eklemenin yarısı` (en çok 15 sn) sınırı konmuştur.
+- **Koç motoru** Skill 9 / 2650 Elo ayarında her konumu 700 ms inceler. Hamle notları, zayıflatılmış son seçimden değil, tamamlanan son derinliğin satırlarından üretilir.
+- **Hamle notları** kazanma olasılığındaki kayba göre verilir: %5'in altı İyi, %5-10 Şüpheli, %10-20 Hata, %20 ve üzeri Büyük Hata. Harika, ikinci en iyi hamleden en az %10 iyi olan tek hamledir; Parlak, konumu bozmayan bir taş fedasıdır.
+- **Saat** ilk hamle yapılınca işlemeye başlar.
+
+## Lisanslar
+
+- Stockfish.js: GPLv3 (`lib/stockfish-LICENSE.txt`), kaynak: https://github.com/nmrugg/stockfish.js
+- chess.js: BSD-2-Clause (`lib/chess-LICENSE.txt`)
+- Açılış tablosu: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0
+- Klasik Staunton taşları: Colin M.L. Burnett, GPLv2+
+- Merida taşları: Armando Hernandez Marroquin, GPLv2+
+- Neo taşları: Alexis Luengas'ın Chessnut seti, Apache 2.0 (Chess.com'un "Neo" seti telifli olduğu için kullanılmamıştır)
+- Alpha taşları: Eric Bentzen, **yalnızca kişisel ve ticari olmayan kullanım**. Uygulamayı ticari amaçla yayınlayacaksanız `pieces/alpha` klasörünü ve `app.js` içindeki `alpha` seçeneğini kaldırın.

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Tarayıcıda çalışan FIDE kurallı satranç turnuva simülatörü: 9 seviye Stockfish, turnuva saatleri ve canlı hamle analizi.">
+<title>FIDE Satranç Turnuva Simülatörü</title>
+<link rel="icon" href="pieces/staunton/wN.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-board="green">
+
+<header class="topbar">
+  <h1>FIDE Satranç Turnuva Simülatörü</h1>
+  <p id="status" class="status" role="status"></p>
+  <button id="btnFullscreen" class="btn" type="button">Tam Ekran Yap</button>
+</header>
+<p id="banner" class="banner" role="alert" hidden></p>
+
+<main class="layout">
+
+  <!-- SOL PANEL -->
+  <aside class="panel left" aria-label="Oyun ayarları">
+    <section>
+      <h2>Seviye</h2>
+      <div id="levels" class="levels" role="radiogroup" aria-label="Stockfish seviyesi"></div>
+      <p id="levelInfo" class="hint"></p>
+    </section>
+
+    <section>
+      <h2>Renginiz</h2>
+      <div id="colors" class="segmented" role="radiogroup" aria-label="Oynayacağınız renk">
+        <button type="button" role="radio" data-color="w">Beyaz</button>
+        <button type="button" role="radio" data-color="b">Siyah</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Turnuva saati</h2>
+      <div id="times" class="times" role="radiogroup" aria-label="Saat modu"></div>
+      <div class="custom-time">
+        <button id="btnCustom" type="button" role="radio" class="chip">Özel</button>
+        <label><input id="customMin" type="number" min="1" max="180" value="20" inputmode="numeric"> dk</label>
+        <label>+ <input id="customInc" type="number" min="0" max="60" value="10" inputmode="numeric"> sn</label>
+      </div>
+    </section>
+
+    <section>
+      <button id="btnNew" class="btn primary wide" type="button">Yeni Oyunu Başlat</button>
+      <p id="pendingNote" class="hint" hidden>Seçimleriniz yeni oyunda geçerli olur.</p>
+    </section>
+
+    <section>
+      <h2>Açılış</h2>
+      <p class="opening"><span id="ecoCode" class="eco">–</span><span id="ecoName">Başlangıç konumu</span></p>
+    </section>
+
+    <section>
+      <h2><label for="fenInput">FEN pozisyonu</label></h2>
+      <textarea id="fenInput" rows="2" spellcheck="false" autocomplete="off" placeholder="FEN dizisini buraya yapıştırın"></textarea>
+      <p id="fenError" class="error" role="alert" hidden></p>
+      <div class="row">
+        <button id="btnFenLoad" class="btn" type="button">FEN Yükle</button>
+        <button id="btnFenCopy" class="btn" type="button">FEN Kopyala</button>
+      </div>
+    </section>
+  </aside>
+
+  <!-- ORTA ALAN -->
+  <section class="center" aria-label="Satranç tahtası">
+    <div class="stage">
+      <div id="stripTop" class="strip"></div>
+      <div id="board" class="board">
+        <div id="squares" class="layer squares"></div>
+        <div id="pieces" class="layer"></div>
+        <svg id="overlay" class="layer overlay" viewBox="0 0 8 8" aria-hidden="true"></svg>
+        <div id="promo" class="promo" role="dialog" aria-label="Piyon terfisi" hidden></div>
+      </div>
+      <div id="stripBottom" class="strip"></div>
+      <div id="evalbar" class="evalbar" role="img" aria-label="Değerlendirme">
+        <div id="evalFill" class="eval-fill"></div>
+        <span class="eval-mid"></span>
+        <span id="evalWhite" class="eval-text w"></span>
+        <span id="evalBlack" class="eval-text b"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SAĞ PANEL -->
+  <aside class="panel right" aria-label="Saat, hamleler ve analiz">
+    <section class="clocks">
+      <div id="clockW" class="clock"><span class="clock-name"></span><span class="lcd"></span></div>
+      <div id="clockB" class="clock"><span class="clock-name"></span><span class="lcd"></span></div>
+    </section>
+
+    <section class="themes">
+      <div id="boardThemes" class="swatches" role="radiogroup" aria-label="Tahta rengi"></div>
+      <div id="pieceThemes" class="swatches" role="radiogroup" aria-label="Taş seti"></div>
+    </section>
+
+    <section class="moves-wrap">
+      <h2>Hamleler</h2>
+      <div id="moves" class="moves" tabindex="0" aria-label="Hamle listesi"></div>
+    </section>
+
+    <section class="controls">
+      <div class="row nav">
+        <button id="navFirst" class="btn" type="button" aria-label="Başa git" title="Başa git (Home)">⏮&#xFE0E;</button>
+        <button id="navPrev" class="btn" type="button" aria-label="Önceki hamle" title="Önceki hamle (←)">◀&#xFE0E;</button>
+        <button id="navNext" class="btn" type="button" aria-label="Sonraki hamle" title="Sonraki hamle (→)">▶&#xFE0E;</button>
+        <button id="navLast" class="btn" type="button" aria-label="Son hamle" title="Son hamle (End)">⏭&#xFE0E;</button>
+        <button id="btnFlip" class="btn" type="button" title="Tahtayı çevir">Çevir</button>
+      </div>
+      <button id="btnContinue" class="btn wide" type="button" disabled>Bu Pozisyondan Devam Et</button>
+      <div class="row">
+        <button id="btnUndo" class="btn" type="button">Hamleyi Geri Al</button>
+        <button id="btnForce" class="btn" type="button" title="Motor düşünmeyi keser ve hemen oynar">Hemen Oynat</button>
+        <button id="btnResign" class="btn danger" type="button">Terk Et</button>
+      </div>
+      <div class="row">
+        <button id="btnPgnSave" class="btn" type="button">PGN İndir</button>
+        <button id="btnPgnCopy" class="btn" type="button">PGN Kopyala</button>
+      </div>
+    </section>
+
+    <section class="analysis">
+      <div class="analysis-head">
+        <h2>Analiz <small>Skill Level 9</small></h2>
+        <span id="anDepth" class="hint"></span>
+      </div>
+      <div class="analysis-body">
+        <div class="accuracy">
+          <strong id="accuracy">–</strong>
+          <span>Doğruluk</span>
+        </div>
+        <div class="analysis-text">
+          <p id="anMove">Hamleniz burada değerlendirilir.</p>
+          <p id="anBest" class="hint"></p>
+        </div>
+      </div>
+      <label class="switch"><input id="threatToggle" type="checkbox"><span class="track"></span>Tehdit Okunu Göster (Kırmızı Ok)</label>
+    </section>
+  </aside>
+</main>
+
+<dialog id="gameOver" aria-labelledby="goTitle">
+  <h2 id="goTitle"></h2>
+  <p id="goReason" class="go-reason"></p>
+  <div class="go-acc">
+    <div><strong id="goAccUser">–</strong><span>Sizin doğruluğunuz</span></div>
+    <div><strong id="goAccEngine">–</strong><span id="goEngineName"></span></div>
+  </div>
+  <ul id="goCounts" class="go-counts"></ul>
+  <div class="go-actions">
+    <button id="goSame" class="btn primary" type="button">Aynı Ayarlarla Yeni Oyun</button>
+    <button id="goSwap" class="btn" type="button">Renk Değiştirip Yeni Oyun</button>
+    <button id="goReview" class="btn" type="button">Tahtayı İncele</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="lib/chess.js"></script>
+<script src="lib/eco.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
