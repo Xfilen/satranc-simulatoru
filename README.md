@@ -24,6 +24,7 @@ Ardından `http://localhost:8000` adresini açın.
 | --- | --- |
 | ← / → | Önceki / sonraki hamle |
 | Home / End | Başlangıç / son konum |
+| Sağ tuşla sürükle | Ok çiz (Shift yeşil, Ctrl kırmızı, Alt mavi); tek kareye sağ tık daire çizer, sol tık hepsini siler |
 | Esc veya sağ tık | Seçimi ve ön hamleyi iptal et |
 
 ## Dosyalar
@@ -41,6 +42,8 @@ Ardından `http://localhost:8000` adresini açın.
 - **Oyun motoru** seçilen seviyenin `Skill Level` ve `UCI_Elo` değerleriyle, `go wtime … btime … winc … binc …` komutuyla oynar. Stockfish'te `UCI_Elo` etkinken gücü o belirler. Elo sınırlı motorda uzun düşünmek gücü artırmadığı için hamle süresine `kalan süre / 75 + eklemenin yarısı` (en çok 15 sn) sınırı konmuştur.
 - **Koç motoru** Skill 9 / 2650 Elo ayarında her konumu 700 ms inceler. Hamle notları, zayıflatılmış son seçimden değil, tamamlanan son derinliğin satırlarından üretilir.
 - **Hamle notları** kazanma olasılığındaki kayba göre verilir: %5'in altı İyi, %5-10 Şüpheli, %10-20 Hata, %20 ve üzeri Büyük Hata. Harika, ikinci en iyi hamleden en az %10 iyi olan tek hamledir; Parlak, konumu bozmayan bir taş fedasıdır.
+- **Tahmini Elo**, hamle başına ortalama santipiyon kaybından (`ACPL`) `3100 × e^(-0,01 × ACPL)` ile hesaplanır ve en az 10 hamle ister. Bilinen güçteki Stockfish seviyeleriyle denendi: ortalamalar güçle birlikte artıyor, ama tek maçta 300-400 puan, bazen daha fazla sapabiliyor.
+- **Maçlarım**: biten maçlar tarayıcının `localStorage` alanına kaydedilir. PGN yapıştırarak başka yerde oynanan maçlar da analiz edilebilir.
 - **Saat** ilk hamle yapılınca işlemeye başlar.
 
 ## Lisanslar

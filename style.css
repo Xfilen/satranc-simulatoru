@@ -230,6 +230,7 @@ body[data-board="blue"] .sq.l i { color: #5d7480; }
 .track { width: 34px; height: 18px; border-radius: 9px; background: #444; position: relative; flex: none; transition: background .15s; }
 .track::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #fff; top: 2px; left: 2px; transition: transform .15s; }
 .switch input:checked + .track { background: #d33a2c; }
+.switch.best input:checked + .track { background: #2f9e3b; }
 .switch input:checked + .track::after { transform: translateX(16px); }
 .switch input:focus-visible + .track { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 
@@ -238,6 +239,23 @@ dialog {
   margin: auto; border: 0; border-radius: 10px; background: #202020; color: var(--text);
   padding: 26px 28px; width: min(430px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
 }
+#anElo, .go-acc b { font-weight: 600; color: var(--accent-hi); }
+.go-acc b { display: block; margin-top: 2px; }
+.go-note { margin-bottom: 14px; }
+dialog.games { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+.games-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.games ul { list-style: none; padding: 0; max-height: 46vh; overflow-y: auto; margin-bottom: 14px; }
+.games li { display: flex; align-items: center; gap: 8px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.games li.empty { color: var(--muted); }
+.games small { display: block; color: var(--muted); font-size: 12.5px; }
+.g-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.g-score { text-align: right; white-space: nowrap; margin-right: 6px; }
+.games summary { cursor: pointer; margin-bottom: 8px; }
+.pgn-opts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+.pgn-opts .primary { margin-left: auto; }
+.file { position: relative; cursor: pointer; }
+.file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.file:focus-within { outline: 2px solid var(--accent-hi); }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
 dialog h2 { font-size: 26px; font-weight: 700; color: var(--text); margin: 0; }
 .go-reason { color: var(--muted); font-size: 15px; margin-bottom: 18px; }

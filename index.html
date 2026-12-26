@@ -7,13 +7,14 @@
 <meta name="description" content="Tarayıcıda çalışan FIDE kurallı satranç turnuva simülatörü: 9 seviye Stockfish, turnuva saatleri ve canlı hamle analizi.">
 <title>FIDE Satranç Turnuva Simülatörü</title>
 <link rel="icon" href="pieces/staunton/wN.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body data-board="green">
 
 <header class="topbar">
   <h1>FIDE Satranç Turnuva Simülatörü</h1>
   <p id="status" class="status" role="status"></p>
+  <button id="btnGames" class="btn" type="button">Maçlarım</button>
   <button id="btnFullscreen" class="btn" type="button">Tam Ekran Yap</button>
 </header>
 <p id="banner" class="banner" role="alert" hidden></p>
@@ -117,10 +118,12 @@
         <button id="btnUndo" class="btn" type="button">Hamleyi Geri Al</button>
         <button id="btnForce" class="btn" type="button" title="Motor düşünmeyi keser ve hemen oynar">Hemen Oynat</button>
         <button id="btnResign" class="btn danger" type="button">Terk Et</button>
+        <button id="btnSummary" class="btn" type="button" hidden>Maç Özeti</button>
       </div>
       <div class="row">
         <button id="btnPgnSave" class="btn" type="button">PGN İndir</button>
         <button id="btnPgnCopy" class="btn" type="button">PGN Kopyala</button>
+        <button id="btnSave" class="btn" type="button">Maçı Kaydet</button>
       </div>
     </section>
 
@@ -137,8 +140,10 @@
         <div class="analysis-text">
           <p id="anMove">Hamleniz burada değerlendirilir.</p>
           <p id="anBest" class="hint"></p>
+          <p id="anElo"></p>
         </div>
       </div>
+      <label class="switch best"><input id="bestToggle" type="checkbox"><span class="track"></span>En İyi Hamleyi Göster (Yeşil Ok)</label>
       <label class="switch"><input id="threatToggle" type="checkbox"><span class="track"></span>Tehdit Okunu Göster (Kırmızı Ok)</label>
     </section>
   </aside>
@@ -148,9 +153,10 @@
   <h2 id="goTitle"></h2>
   <p id="goReason" class="go-reason"></p>
   <div class="go-acc">
-    <div><strong id="goAccUser">–</strong><span>Sizin doğruluğunuz</span></div>
-    <div><strong id="goAccEngine">–</strong><span id="goEngineName"></span></div>
+    <div><strong id="goAccUser">–</strong><span>Sizin doğruluğunuz</span><b id="goEloUser"></b></div>
+    <div><strong id="goAccEngine">–</strong><span id="goEngineName"></span><b id="goEloEngine"></b></div>
   </div>
+  <p class="hint go-note">Elo, hamle kalitesinden hesaplanan kaba bir tahmindir; tek maçta 300-400 puan yanılabilir.</p>
   <ul id="goCounts" class="go-counts"></ul>
   <div class="go-actions">
     <button id="goSame" class="btn primary" type="button">Aynı Ayarlarla Yeni Oyun</button>
@@ -159,10 +165,28 @@
   </div>
 </dialog>
 
+<dialog id="games" class="games" aria-labelledby="gamesTitle">
+  <div class="games-head"><h2 id="gamesTitle">Maçlarım</h2><button id="gamesClose" class="btn" type="button">Kapat</button></div>
+  <ul id="gamesList"></ul>
+  <details>
+    <summary>Başka yerde oynadığınız maçı ekleyin (PGN)</summary>
+    <textarea id="pgnInput" rows="5" spellcheck="false" aria-label="PGN metni" placeholder="Chess.com veya Lichess'ten aldığınız PGN'i yapıştırın"></textarea>
+    <p id="pgnError" class="error" role="alert" hidden></p>
+    <div class="pgn-opts">
+      <span>Renginiz:</span>
+      <label><input type="radio" name="pgnColor" value="w" checked> Beyaz</label>
+      <label><input type="radio" name="pgnColor" value="b"> Siyah</label>
+      <label class="btn file">Dosya Seç<input id="pgnFile" type="file" accept=".pgn,.txt"></label>
+      <button id="pgnImport" class="btn primary" type="button">Ekle ve Analiz Et</button>
+    </div>
+  </details>
+  <p class="hint">Maçlar yalnızca bu tarayıcıda saklanır. Site verilerini silerseniz onlar da silinir; önemli maçları PGN olarak indirin.</p>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="lib/chess.js"></script>
 <script src="lib/eco.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

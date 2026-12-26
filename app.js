@@ -43,7 +43,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const splitUci = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 
 // ============================================================ Ayarlar
-const settings = { level: 3, color: 'w', tc: '10+0', custom: false, board: 'green', pieces: 'staunton', threat: false };
+const settings = { level: 3, color: 'w', tc: '10+0', custom: false, board: 'green', pieces: 'staunton', threat: false, bestArrow: true };
 try {
   const saved = JSON.parse(localStorage.getItem('fide-sim') || '{}');
   if (LEVELS[saved.level]) settings.level = saved.level;
@@ -51,6 +51,7 @@ try {
   if (BOARDS.some(b => b[0] === saved.board)) settings.board = saved.board;
   if (PIECE_SETS.some(p => p[0] === saved.pieces)) settings.pieces = saved.pieces;
   settings.threat = !!saved.threat;
+  settings.bestArrow = saved.bestArrow !== false;
 } catch { /* depolama kapalıysa varsayılanlarla devam */ }
 function saveSettings() {
   try { localStorage.setItem('fide-sim', JSON.stringify({ ...settings, color: undefined })); } catch { /* önemsiz */ }
@@ -167,8 +168,11 @@ let selected = null;        // seçili kare
 let premove = null;         // {from,to,promotion}
 let promo = null;           // terfi penceresi açıkken {from,to,color}
 let drag = null;
+let marks = new Map();      // sağ tık işaretleri: "e2e4" (ok) ya da "e4" (kare) -> renk
+let marksPos = null;        // işaretlerin çizildiği konum
+let markDrag = null;        // sağ tuş basılıyken {from,to,color,id}
 
-function newGame({ level = settings.level, color = settings.color, tc = settings.tc, fen = START_FEN } = {}) {
+function newGame({ level = settings.level, color = settings.color, tc = settings.tc, fen = START_FEN, idle = false } = {}) {
   for (const e of [gameEngine, coachEngine]) { e.cancel(); e.revive(); }
   const [min, inc] = tc.split('+').map(Number);
   const chess = new Chess(fen);
@@ -179,12 +183,14 @@ function newGame({ level = settings.level, color = settings.color, tc = settings
     moves: [], view: 0, over: null, fresh: true,
     clocks: { w: min * 60000, b: min * 60000 },
     clockOn: false, lastTick: performance.now(), turnStart: performance.now(),
+    id: null, names: null, summaryWhenDone: false,
   };
   flipped = color === 'b';
   selected = premove = null;
   closePromo();
   cancelDrag();
   if ($('gameOver').open) $('gameOver').close();
+  if (idle) return;          // çağıran, konumu kendisi dolduracak
   analyse();
   render(false);
   engineTurn();
@@ -192,7 +198,8 @@ function newGame({ level = settings.level, color = settings.color, tc = settings
 
 const live = () => G.view === G.moves.length;
 const sideToMove = () => G.chess.turn();
-const engineName = () => `Stockfish ${LEVELS[G.level].elo}`;
+const engineName = () => G.names?.[other(G.user)] || `Stockfish ${LEVELS[G.level].elo}`;
+const escHtml = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const uciList = n => G.moves.slice(0, n).map(m => m.uci).join(' ');
 function positionCmd(n) {
   const list = uciList(n);
@@ -280,8 +287,9 @@ function finish(result, reason, termination = 'normal') {
   closePromo();
   cancelDrag();
   render(true);
+  if (G.moves.length > 1) saveGame();
   const game = G;
-  setTimeout(() => { if (G === game && G.over && !$('gameOver').open) openGameOver(); }, 700);
+  setTimeout(() => { if (G === game && G.over && !document.querySelector('dialog[open]')) openGameOver(); }, 700);
 }
 
 async function engineTurn() {
@@ -325,7 +333,10 @@ function tryPremove() {
 function truncate(k) {
   gameEngine.cancel();
   while (G.moves.length > k) { G.chess.undo(); G.moves.pop(); G.pos.pop(); }
+  // Biten ya da kayıttan açılan maçtan devam edilirse eski kayıt korunur, yeni maç ayrı kaydedilir
+  if (G.over) { G.id = null; G.date = new Date(); G.names = null; G.summaryWhenDone = G.savedDone = false; }
   G.over = null;
+  G.fresh = true;
   G.clocks = k ? { ...G.moves[k - 1].clocks } : { w: G.base, b: G.base };
   G.clockOn = k > 0;
   G.lastTick = G.turnStart = performance.now();
@@ -364,8 +375,12 @@ function analyse() {
     pos.ev = terminalEval(i);
     if (pos.ev) { classifyAround(i); continue; }
     runCoach(pos, i);
+    renderStatus();
     return;
   }
+  if (G.over && G.id && !G.savedDone) { G.savedDone = true; saveGame(); }
+  if (G.summaryWhenDone) { G.summaryWhenDone = false; render(false); if (!document.querySelector('dialog[open]')) openGameOver(); }
+  renderStatus();
   runThreat();
 }
 
@@ -431,6 +446,12 @@ function winPct(ev) {
 }
 const winFor = (ev, color) => (color === 'w' ? winPct(ev) : 100 - winPct(ev));
 
+/** Santipiyon puanı; mat ve ezici üstünlük ±1000'de sınırlanır. */
+function cpFor(ev, color) {
+  const w = ev.winner ? (ev.winner === 'w' ? 1000 : -1000) : ev.mate !== undefined ? Math.sign(ev.mate) * 1000 : clamp(ev.cp, -1000, 1000);
+  return color === 'w' ? w : -w;
+}
+
 function classifyAround(i) { classify(i - 1); classify(i); }
 
 function classify(k) {
@@ -440,6 +461,7 @@ function classify(k) {
   const isBest = m.uci === a.best || (b.winner === m.color);
   m.best = a.best;
   m.loss = isBest ? 0 : Math.max(0, before - after);
+  m.cpl = isBest ? 0 : Math.max(0, cpFor(a, m.color) - cpFor(b, m.color));
 
   const second = a.lines[1] ? winFor(a.lines[1], m.color) : null;
   const prev = G.moves[k - 1];
@@ -482,6 +504,18 @@ function accuracy(color) {
   const harmonic = acc.length / acc.reduce((s, x) => s + 1 / Math.max(x, 1), 0);
   return (mean + harmonic) / 2;
 }
+/** Maçtaki oyun gücü tahmini: hamle başına ortalama santipiyon kaybından. {elo} ya da {why} döner. */
+const MIN_ELO_MOVES = 10;
+function performanceElo(color) {
+  const mine = G.moves.filter(m => m.color === color);
+  if (mine.length < MIN_ELO_MOVES) return { why: `Elo için en az ${MIN_ELO_MOVES} hamle gerekir` };
+  const rated = mine.filter(m => m.cls);
+  if (rated.length < mine.length) return { why: `Elo hesaplanıyor (${rated.length}/${mine.length})` };
+  const acpl = rated.reduce((s, m) => s + m.cpl, 0) / rated.length;
+  return { elo: Math.round(clamp(3100 * Math.exp(-0.01 * acpl), 400, 3000) / 50) * 50 };
+}
+const eloText = p => (p.elo ? `Yaklaşık ${p.elo} Elo` : p.why);
+
 const pct = v => (v === null ? '–' : `%${v.toFixed(1).replace('.', ',')}`);
 
 function evalText(ev) {
@@ -597,6 +631,18 @@ function arrow(uci, color) {
   const tip = len - .12, neck = tip - .42, w = .1, h = .27;
   return `<polygon points="${[at(.3, w), at(neck, w), at(neck, h), at(tip, 0), at(neck, -h), at(neck, -w), at(.3, -w)].join(' ')}" fill="${color}" opacity=".85"/>`;
 }
+/** Kullanıcının çizdiği ok; at hamlelerinde L biçimindedir. */
+function markArrow(key, color) {
+  const a = xy(key.slice(0, 2)), b = xy(key.slice(2)), dx = b[0] - a[0], dy = b[1] - a[1];
+  if (Math.abs(dx * dy) !== 2) return arrow(key, color);
+  const p = ([x, y]) => [x + .5, y + .5];
+  const [sx, sy] = p(a), [ex, ey] = p(b), corner = Math.abs(dx) > Math.abs(dy) ? [ex, sy] : [sx, ey];
+  const u = Math.sign(corner[0] - sx), v = Math.sign(corner[1] - sy);      // ilk kolun yönü
+  const i = Math.sign(ex - corner[0]), j = Math.sign(ey - corner[1]);      // ikinci kolun yönü
+  const tip = [ex - i * .12, ey - j * .12], neck = [tip[0] - i * .42, tip[1] - j * .42];
+  return `<g opacity=".85" fill="${color}"><path d="M${sx + u * .3} ${sy + v * .3}L${corner}L${neck}" fill="none" stroke="${color}" stroke-width=".2" stroke-linejoin="miter"/>`
+    + `<polygon points="${neck[0] - j * .27},${neck[1] + i * .27} ${tip} ${neck[0] + j * .27},${neck[1] - i * .27}"/></g>`;
+}
 /** 20x20'lik bir alanda rozet çizer. */
 function badgeShape(cls) {
   const c = CLASSES[cls];
@@ -621,7 +667,7 @@ function renderOverlay() {
   let html = '';
   const m = annotatedMove();
   // Eşdeğer bir hamle oynandıysa (kayıp %1'in altında) kaçırılan bir şey yoktur, ok çizilmez
-  if (m?.cls && m.best && m.uci !== m.best && m.loss >= 1) html += arrow(m.best, '#22c52e');
+  if (settings.bestArrow && m?.cls && m.best && m.uci !== m.best && m.loss >= 1) html += arrow(m.best, '#22c52e');
   const threat = G.pos[G.view].threat;
   if (settings.threat && threat) html += arrow(threat, '#e3261b');
   const last = G.moves[G.view - 1];
@@ -629,12 +675,20 @@ function renderOverlay() {
     const [x, y] = xy(m.to);
     html += `<g data-badge="${m.cls}" transform="translate(${clamp(x + .68, 0, 7.6)} ${Math.max(y - .16, -.06)}) scale(.024)"><circle cx="10" cy="11" r="10" opacity=".28"/>${badgeShape(m.cls)}</g>`;
   }
+  const all = new Map(marks);
+  if (markDrag?.to && markDrag.to !== markDrag.from) all.set(markDrag.from + markDrag.to, markDrag.color);
+  for (const [key, color] of all) {
+    if (key.length === 4) { html += markArrow(key, color); continue; }
+    const [x, y] = xy(key);
+    html += `<circle cx="${x + .5}" cy="${y + .5}" r=".45" fill="none" stroke="${color}" stroke-width=".07" opacity=".9"/>`;
+  }
   const el = $('overlay');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
 }
 
 // ============================================================ Panel çizimi
 function render(animate) {
+  if (marksPos !== G.pos[G.view]) { marks.clear(); markDrag = null; marksPos = G.pos[G.view]; }
   renderPieces(animate);
   renderSquares();
   renderStrips();
@@ -660,7 +714,7 @@ function renderStrips() {
       return `<img${gap} data-c="${enemy}" src="${pieceSrc(enemy + t.toUpperCase())}" alt="">`;
     }).join('');
     const adv = color === 'w' ? diff : -diff;
-    const html = `<span class="who">${color === G.user ? 'Siz' : engineName()}</span><span class="caps" aria-label="Alınan taşlar">${imgs}</span>${adv > 0 ? `<span class="diff">+${adv}</span>` : ''}`;
+    const html = `<span class="who">${color === G.user ? 'Siz' : escHtml(engineName())}</span><span class="caps" aria-label="Alınan taşlar">${imgs}</span>${adv > 0 ? `<span class="diff">+${adv}</span>` : ''}`;
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   };
   strip($('stripTop'), flipped ? 'w' : 'b');
@@ -704,7 +758,7 @@ function renderClocks() {
   }
 }
 
-const spentText = ms => (ms < 60000 ? `${(ms / 1000).toFixed(1).replace('.', ',')} sn` : `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`);
+const spentText = ms => (ms === null ? '' : ms < 60000 ? `${(ms / 1000).toFixed(1).replace('.', ',')} sn` : `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`);
 
 function renderMoves() {
   const box = $('moves');
@@ -745,17 +799,24 @@ function renderControls() {
   const n = G.moves.length;
   $('navFirst').disabled = $('navPrev').disabled = G.view === 0;
   $('navNext').disabled = $('navLast').disabled = live();
-  $('btnContinue').disabled = live();
+  $('btnContinue').disabled = live() && G.over?.result !== '*';
   $('btnUndo').disabled = undoTarget() < 0;
   $('btnForce').disabled = !!G.over || sideToMove() === G.user;
-  $('btnResign').disabled = !!G.over || n === 0;
+  $('btnResign').disabled = n === 0;
+  $('btnForce').hidden = $('btnResign').hidden = !!G.over;
+  $('btnSummary').hidden = !G.over;
+  $('btnSave').disabled = n < 2;
   $('btnPgnSave').disabled = $('btnPgnCopy').disabled = n === 0;
   renderSettings();
 }
 
+const resultText = r => (r === '*' ? '' : `${r.replace('1/2-1/2', '½-½')} · `);
 function renderStatus() {
   let t;
-  if (G.over) t = `${G.over.result.replace('1/2-1/2', '½-½')} · ${G.over.reason}`;
+  if (G.over) {
+    const done = G.pos.filter(p => p.ev?.done).length;
+    t = `${resultText(G.over.result)}${G.over.reason}${done < G.pos.length ? ` · Analiz ediliyor ${done}/${G.pos.length}` : ''}`;
+  }
   else if (!live()) t = 'Geçmiş konumu inceliyorsunuz';
   else if (sideToMove() === G.user) t = G.chess.inCheck() ? 'Şah! Sıra sizde' : 'Sıra sizde';
   else t = premove ? 'Ön hamle hazır, rakip düşünüyor' : 'Rakip düşünüyor, ön hamle yapabilirsiniz';
@@ -781,6 +842,7 @@ function renderAnalysis(moves = true) {
   renderEval();
   renderOverlay();
   $('accuracy').textContent = pct(accuracy(G.user));
+  $('anElo').textContent = G.over ? eloText(performanceElo(G.user)) : '';
   const m = annotatedMove();
   const best = $('anBest');
   if (!m) { $('anMove').textContent = 'Hamleniz burada değerlendirilir.'; best.textContent = ''; return; }
@@ -865,9 +927,15 @@ function requestMove(from, to, promotion, animate = true) {
 
 function onPointerDown(e) {
   if (promo || e.target.closest('.promo')) return;
-  if (e.button === 2) { if (premove || selected) { premove = selected = null; render(false); } return; }
-  if (e.button !== 0) return;
   const sq = squareAt(e);
+  if (e.button === 2) {
+    if (!sq || drag) return;
+    markDrag = { from: sq, to: sq, id: e.pointerId, color: e.shiftKey ? '#2faa3f' : e.ctrlKey ? '#dc3a2e' : e.altKey ? '#3b8fe0' : '#f59e1b' };
+    try { $('board').setPointerCapture(e.pointerId); } catch { /* sentetik olaylar */ }
+    return;
+  }
+  if (e.button !== 0) return;
+  if (marks.size) { marks.clear(); renderOverlay(); }
   if (!sq || G.over) return;
   if (!live()) { toast('Geçmiş konumdasınız. Son hamleye dönün veya bu pozisyondan devam edin.'); return; }
   e.preventDefault();
@@ -888,6 +956,11 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
+  if (markDrag && e.pointerId === markDrag.id) {
+    const to = squareAt(e);
+    if (to !== markDrag.to) { markDrag.to = to; renderOverlay(); }
+    return;
+  }
   if (!drag || e.pointerId !== drag.id) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
   if (!drag.moved) { drag.moved = true; drag.el.classList.add('drag'); $('board').classList.add('grabbing'); }
@@ -898,6 +971,18 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
+  if (markDrag && e.pointerId === markDrag.id) {
+    const { from, color } = markDrag, to = squareAt(e);
+    markDrag = null;
+    if (to === from && (premove || selected)) { premove = selected = null; render(false); return; }
+    if (to) {
+      // Aynı işareti aynı renkle yeniden çizmek siler
+      const key = to === from ? from : from + to;
+      if (marks.get(key) === color) marks.delete(key); else marks.set(key, color);
+    }
+    renderOverlay();
+    return;
+  }
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag, to = squareAt(e);
   cancelDrag(false);
@@ -952,12 +1037,12 @@ function pgnClock(ms) {
 function buildPgn() {
   const d = G.date, two = n => String(n).padStart(2, '0');
   const lv = LEVELS[G.level], o = openingAt(G.moves.length), result = G.over?.result || '*';
-  const engine = `Stockfish Level ${G.level + 1}`;
+  const engine = `Stockfish Level ${G.level + 1}`, nm = c => G.names?.[c] || (c === G.user ? 'Player' : engine);
   const tags = [
     ['Event', 'FIDE Tournament Simulator'], ['Site', location.protocol === 'file:' ? '?' : location.origin + location.pathname],
     ['Date', `${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`], ['Round', '-'],
-    ['White', G.user === 'w' ? 'Player' : engine], ['Black', G.user === 'b' ? 'Player' : engine], ['Result', result],
-    [G.user === 'w' ? 'BlackElo' : 'WhiteElo', lv.elo],
+    ['White', nm('w')], ['Black', nm('b')], ['Result', result],
+    ...(G.names ? [] : [[G.user === 'w' ? 'BlackElo' : 'WhiteElo', lv.elo]]),
     ['TimeControl', G.inc ? `${G.base / 1000}+${G.inc / 1000}` : `${G.base / 1000}`],
   ];
   if (o) tags.push(['ECO', o.code], ['Opening', o.name]);
@@ -975,11 +1060,11 @@ function buildPgn() {
     if (m.cls && CLASSES[m.cls].nag) tokens.push(`$${CLASSES[m.cls].nag}`);
     const parts = [], ev = G.pos[i + 1].ev;
     if (ev?.done && !ev.winner) parts.push(`[%eval ${ev.mate !== undefined ? '#' + ev.mate : (ev.cp / 100).toFixed(2)}]`);
-    parts.push(`[%clk ${pgnClock(m.clocks[m.color])}]`, `[%emt ${pgnClock(Math.round(m.spent / 1000) * 1000)}]`);
+    if (m.spent !== null) parts.push(`[%clk ${pgnClock(m.clocks[m.color])}]`, `[%emt ${pgnClock(Math.round(m.spent / 1000) * 1000)}]`);
     if (['inaccuracy', 'mistake', 'blunder'].includes(m.cls) && m.best) {
       parts.push(`Best: ${new Chess(G.pos[i].fen).move(splitUci(m.best)).san}`);
     }
-    tokens.push(`{${parts.join(' ')}}`);
+    if (parts.length) tokens.push(`{${parts.join(' ')}}`);
   });
   tokens.push(result);
 
@@ -1040,14 +1125,123 @@ function fillGameOver() {
   if (!G.over) return;
   const { result, reason } = G.over;
   const draw = result === '1/2-1/2', userWon = result === (G.user === 'w' ? '1-0' : '0-1');
-  $('goTitle').textContent = draw ? 'Berabere' : userWon ? 'Kazandınız' : 'Kaybettiniz';
-  $('goReason').textContent = `${draw ? '½-½' : result} · ${reason}`;
+  $('goTitle').textContent = result === '*' ? 'Maç özeti' : draw ? 'Berabere' : userWon ? 'Kazandınız' : 'Kaybettiniz';
+  $('goReason').textContent = resultText(result) + reason;
+  $('goEloUser').textContent = eloText(performanceElo(G.user));
+  $('goEloEngine').textContent = eloText(performanceElo(other(G.user)));
   $('goAccUser').textContent = pct(accuracy(G.user));
   $('goAccEngine').textContent = pct(accuracy(other(G.user)));
   $('goEngineName').textContent = engineName();
   const mine = G.moves.filter(m => m.color === G.user);
   $('goCounts').innerHTML = Object.keys(CLASSES).map(k =>
     `<li>${badgeIcon(k)}${CLASSES[k].label}<b>${mine.filter(m => m.cls === k).length}</b></li>`).join('');
+}
+
+// ============================================================ Kayıtlı maçlar (tarayıcıda saklanır)
+const GAMES_KEY = 'fide-sim-games';
+function readGames() {
+  try { const l = JSON.parse(localStorage.getItem(GAMES_KEY)); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+function writeGames(list) {
+  try { localStorage.setItem(GAMES_KEY, JSON.stringify(list)); return true; }
+  catch { toast('Maç kaydedilemedi. Tarayıcı depolaması dolu ya da kapalı.'); return false; }
+}
+/** Değerlendirmenin saklanacak özeti; ilk satırın devam yolu dışındakiler atılır. */
+function packEval(ev) {
+  if (!ev?.done) return null;
+  return { ...ev, pv: undefined, lines: ev.lines.slice(0, 2).map((l, i) => ({ ...l, pv: i ? undefined : l.pv.slice(0, 6) })) };
+}
+function saveGame() {
+  G.id ??= `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const rec = {
+    id: G.id, date: G.date.getTime(), user: G.user, level: G.level, tc: G.tc, startFen: G.startFen,
+    names: G.names, over: G.over, clocks: G.clocks, opponent: engineName(),
+    acc: accuracy(G.user), elo: performanceElo(G.user).elo || null,
+    moves: G.moves.map(m => [m.uci, m.spent === null ? null : Math.round(m.spent), Math.round(m.clocks.w), Math.round(m.clocks.b)]),
+    evals: G.pos.map(p => packEval(p.ev)),
+  };
+  const list = readGames(), i = list.findIndex(g => g.id === rec.id);
+  if (i >= 0) list[i] = rec; else list.unshift(rec);
+  return writeGames(list);
+}
+
+/** Kayıttan ya da PGN'den gelen maçı inceleme için açar; eksik analiz arka planda tamamlanır. */
+function openRecord(rec) {
+  if (!G.over && G.moves.length > 1) saveGame();       // süren maç kaybolmasın
+  $('games').close();
+  newGame({ level: LEVELS[rec.level] ? rec.level : settings.level, color: rec.user, tc: rec.tc, fen: rec.startFen, idle: true });
+  rec.moves.forEach(([uci, spent, w, b], i) => {
+    const m = G.chess.move(splitUci(uci));
+    G.moves.push({
+      san: m.san, uci, from: m.from, to: m.to, color: m.color, piece: m.piece, captured: m.captured, promotion: m.promotion,
+      spent, clocks: { w, b }, cls: null, loss: null, best: null,
+    });
+    G.pos.push({ fen: G.chess.fen(), ev: rec.evals?.[i + 1] || null });
+  });
+  G.pos[0].ev = rec.evals?.[0] || null;
+  Object.assign(G, {
+    id: rec.id, date: new Date(rec.date), names: rec.names, clocks: { ...rec.clocks }, view: G.moves.length,
+    over: rec.over || { result: '*', reason: 'Yarıda kalan maç', termination: 'unterminated' }, summaryWhenDone: true,
+  });
+  G.moves.forEach((_, i) => classify(i));
+  render(false);
+  analyse();
+}
+
+function importPgn() {
+  const fail = t => { $('pgnError').textContent = t; $('pgnError').hidden = !t; };
+  const text = $('pgnInput').value.trim().split(/\n(?=\[Event )/)[0];
+  if (!text) return fail('Önce bir PGN yapıştırın veya dosya seçin.');
+  const c = new Chess();
+  try { c.loadPgn(text); } catch { return fail('PGN okunamadı. Metnin tamamını kopyaladığınızdan emin olun.'); }
+  const hist = c.history({ verbose: true }), h = c.getHeaders();
+  if (!hist.length) return fail('Bu PGN içinde hamle yok.');
+  const startFen = hist[0].before;
+  if (startFen !== START_FEN && fenProblem(startFen)) return fail('PGN kural dışı bir konumdan başlıyor.');
+  fail('');
+
+  const t = /^(\d+)(?:\+(\d+))?$/.exec(h.TimeControl || '');
+  const known = t && +t[1] >= 60 && +t[1] % 60 === 0;
+  const tc = known ? `${t[1] / 60}+${t[2] || 0}` : settings.tc;
+  const [base, inc] = [tc.split('+')[0] * 60000, tc.split('+')[1] * 1000];
+  const notes = new Map(c.getComments().map(x => [x.fen, x.comment || '']));
+  const clocks = { w: base, b: base };
+  const moves = hist.map(m => {
+    const k = /\[%clk\s+(\d+):(\d+):([\d.]+)\]/.exec(notes.get(m.after) || '');
+    let spent = null;
+    if (k && known) {
+      const left = (k[1] * 3600 + k[2] * 60 + +k[3]) * 1000;
+      spent = Math.max(0, clocks[m.color] + inc - left);
+      clocks[m.color] = left;
+    }
+    return [m.from + m.to + (m.promotion || ''), spent, clocks.w, clocks.b];
+  });
+  const result = ['1-0', '0-1', '1/2-1/2'].includes(h.Result) ? h.Result : '*';
+  const name = v => (v && v !== '?' ? v : null);
+  const d = /^(\d{4})\.(\d\d)\.(\d\d)$/.exec(h.Date || '');
+  openRecord({
+    id: null, date: d ? new Date(+d[1], d[2] - 1, +d[3]).getTime() : Date.now(),
+    user: document.querySelector('input[name="pgnColor"]:checked').value, level: settings.level, tc, startFen, moves, clocks,
+    names: { w: name(h.White) || 'Beyaz', b: name(h.Black) || 'Siyah' },
+    over: { result, reason: 'PGN ile eklenen maç', termination: 'normal' },
+  });
+  saveGame();
+  $('pgnInput').value = '';
+  toast('Maç eklendi, analiz ediliyor.');
+}
+
+function renderGames() {
+  const list = readGames();
+  $('gamesList').innerHTML = list.length ? list.map(g => {
+    const r = g.over?.result, won = r === (g.user === 'w' ? '1-0' : '0-1');
+    const res = !r || r === '*' ? 'Yarıda' : r === '1/2-1/2' ? 'Berabere' : won ? 'Kazandınız' : 'Kaybettiniz';
+    const date = new Date(g.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+    return `<li data-id="${escHtml(g.id)}"><div class="g-main"><b>${res}</b> <span>${escHtml(g.opponent)}</span>
+      <small>${date} · ${g.user === 'w' ? 'Beyaz' : 'Siyah'} · ${Math.ceil(g.moves.length / 2)} hamle</small></div>
+      <div class="g-score"><b>${g.elo ? `~${g.elo} Elo` : '–'}</b><small>${pct(g.acc ?? null)}</small></div>
+      <button class="btn" type="button" data-act="open">Analiz Et</button>
+      <button class="btn danger" type="button" data-act="del">Sil</button></li>`;
+  }).join('') : '<li class="empty">Henüz kayıtlı maç yok. Biten maçlar buraya kendiliğinden kaydedilir.</li>';
 }
 
 // ============================================================ Kurulum
@@ -1074,6 +1268,7 @@ function init() {
     `<button type="button" role="radio" class="swatch" data-v="${v}" title="${name}" aria-label="Taş seti: ${name}"><img src="${pieceSrc('wN', v)}" alt=""></button>`).join('');
   if (settings.custom) [$('customMin').value, $('customInc').value] = settings.tc.split('+');
   $('threatToggle').checked = settings.threat;
+  $('bestToggle').checked = settings.bestArrow;
 
   const on = (id, fn, ev = 'click') => $(id).addEventListener(ev, fn);
   const pick = (id, sel, fn) => on(id, e => { const b = e.target.closest(sel); if (b) fn(b); });
@@ -1102,7 +1297,7 @@ function init() {
   on('navLast', () => goTo(G.moves.length));
   on('btnFlip', () => { flipped = !flipped; cancelDrag(); closePromo(); render(false); for (const [sq, p] of pieceEls) { p.el.classList.add('instant'); place(p.el, sq); } });
   pick('moves', '.mv[data-ply]', b => goTo(+b.dataset.ply));
-  on('btnContinue', () => { if (!live()) truncate(G.view); });
+  on('btnContinue', () => { if (!$('btnContinue').disabled) truncate(G.view); });
   on('btnUndo', () => { const k = undoTarget(); if (k >= 0) truncate(k); });
   on('btnForce', () => gameEngine.hurry());
   on('btnResign', () => { if (!G.over && G.moves.length) finish(G.user === 'w' ? '0-1' : '1-0', 'Terk'); });
@@ -1115,6 +1310,7 @@ function init() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   });
+  on('bestToggle', e => { settings.bestArrow = e.target.checked; saveSettings(); renderOverlay(); }, 'change');
   on('threatToggle', e => { settings.threat = e.target.checked; saveSettings(); renderOverlay(); analyse(); }, 'change');
 
   // Oyun sonu: "aynı ayarlar" biten oyunun ayarlarıdır
@@ -1126,13 +1322,27 @@ function init() {
   };
   on('goSame', () => rematch(G.user));
   on('goSwap', () => rematch(other(G.user)));
+  on('btnSummary', openGameOver);
+  on('btnSave', () => { if (saveGame()) toast('Maç kaydedildi. "Maçlarım" bölümünden açabilirsiniz.'); });
+  on('btnGames', () => { renderGames(); $('games').showModal(); });
+  on('gamesClose', () => $('games').close());
+  on('pgnImport', importPgn);
+  on('pgnFile', async e => { const f = e.target.files[0]; if (f) $('pgnInput').value = await f.text(); e.target.value = ''; }, 'change');
+  pick('gamesList', 'button', b => {
+    const id = b.closest('li').dataset.id;
+    if (b.dataset.act === 'open') { const rec = readGames().find(g => g.id === id); if (rec) openRecord(rec); return; }
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Kalıcı sil?'; return; }
+    if (G.id === id) G.id = null;
+    writeGames(readGames().filter(g => g.id !== id));
+    renderGames();
+  });
   on('goReview', () => $('gameOver').close());
 
   const board = $('board');
   board.addEventListener('pointerdown', onPointerDown);
   board.addEventListener('pointermove', onPointerMove);
   board.addEventListener('pointerup', onPointerUp);
-  board.addEventListener('pointercancel', () => { cancelDrag(); renderSquares(); });
+  board.addEventListener('pointercancel', () => { cancelDrag(); markDrag = null; renderSquares(); renderOverlay(); });
   board.addEventListener('contextmenu', e => e.preventDefault());
   $('promo').addEventListener('click', e => {
     const b = e.target.closest('button'), p = promo;
@@ -1141,7 +1351,7 @@ function init() {
   });
 
   document.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.altKey || e.metaKey || $('gameOver').open || e.target.matches('input[type="number"], textarea')) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || document.querySelector('dialog[open]') || e.target.matches('input[type="number"], textarea')) return;
     const act = { ArrowLeft: () => goTo(G.view - 1), ArrowRight: () => goTo(G.view + 1), Home: () => goTo(0), End: () => goTo(G.moves.length) }[e.key];
     if (act) { e.preventDefault(); act(); }
     else if (e.key === 'Escape' && (promo || selected || premove)) { closePromo(); selected = premove = null; render(false); }
