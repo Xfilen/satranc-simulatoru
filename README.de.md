@@ -1,4 +1,4 @@
-[Türkçe](README.md) | [English](README.en.md) | **Deutsch**
+[English](README.md) | [Türkçe](README.tr.md) | **Deutsch**
 
 # FIDE-Schachturnier-Simulator
 
