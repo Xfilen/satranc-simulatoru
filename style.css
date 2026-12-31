@@ -40,6 +40,7 @@ button:disabled { cursor: default; opacity: .4; }
 }
 .topbar h1 { font-size: 16px; font-weight: 650; }
 .status { flex: 1; color: var(--muted); }
+.lang { background: var(--raised); border: 1px solid transparent; border-radius: var(--radius); padding: 7px 8px; color: var(--text); font: inherit; cursor: pointer; }
 .banner { background: #4a2420; padding: 10px 16px; flex: none; }
 
 /* ---------- 3 sütun ---------- */
@@ -318,6 +319,9 @@ dialog h2 { font-size: 26px; font-weight: 700; color: var(--text); margin: 0; }
 @media (max-width: 1280px) and (min-width: 1101px) {
   .layout { grid-template-columns: 244px minmax(0, 1fr) 330px; }
   .btn { font-size: 13px; }
+  .custom-time { gap: 5px; }
+  .custom-time .chip { padding-inline: 7px; }
+  .custom-time input { width: 44px; }
 }
 
 /* ---------- Tablet / telefon ---------- */
@@ -333,7 +337,8 @@ dialog h2 { font-size: 26px; font-weight: 700; color: var(--text); margin: 0; }
 }
 @media (max-width: 600px) {
   .topbar { gap: 10px; flex-wrap: wrap; }
-  .topbar h1 { flex: 1; font-size: 15px; }
+  .topbar h1 { flex: 1 0 calc(100% - 110px); font-size: 15px; }
+  .topbar .btn { order: 2; }
   .status { order: 3; flex-basis: 100%; }
   .layout { padding: 0 8px 8px; }
   .row { flex-wrap: wrap; }

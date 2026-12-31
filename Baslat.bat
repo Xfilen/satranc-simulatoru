@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Satranc Sunucusu
+title Chess Server
 cd /d "%~dp0"
 py -3 --version >nul 2>nul
 if not errorlevel 1 (
@@ -13,7 +13,9 @@ if not errorlevel 1 (
   goto son
 )
 echo.
-echo   Python bulunamadi. https://www.python.org/downloads/ adresinden kurup yeniden deneyin.
+echo   Python was not found. Install it from https://www.python.org/downloads/ and try again.
+echo   Python wurde nicht gefunden. Bitte installieren und erneut versuchen.
+echo   Python bulunamadi. Kurup yeniden deneyin.
 :son
 echo.
 pause

@@ -1,86 +1,91 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Tarayıcıda çalışan FIDE kurallı satranç turnuva simülatörü: 9 seviye Stockfish, turnuva saatleri ve canlı hamle analizi.">
-<title>FIDE Satranç Turnuva Simülatörü</title>
+<meta name="description" content="A chess tournament simulator with FIDE rules that runs in the browser: 9 Stockfish levels, tournament clocks and live move analysis.">
+<title>FIDE Chess Tournament Simulator</title>
 <link rel="icon" href="pieces/staunton/wN.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-board="green">
 
 <header class="topbar">
-  <h1>FIDE Satranç Turnuva Simülatörü</h1>
+  <h1>FIDE Chess Tournament Simulator</h1>
   <p id="status" class="status" role="status"></p>
-  <button id="btnNet" class="btn" type="button">2 Kişilik</button>
-  <button id="btnGames" class="btn" type="button">Maçlarım</button>
-  <button id="btnFullscreen" class="btn" type="button">Tam Ekran Yap</button>
+  <button id="btnNet" class="btn" type="button">Two Players</button>
+  <button id="btnGames" class="btn" type="button">My Games</button>
+  <button id="btnFullscreen" class="btn" type="button">Full Screen</button>
+  <select id="langSelect" class="lang" aria-label="Language">
+    <option value="en">English</option>
+    <option value="de">Deutsch</option>
+    <option value="tr">Türkçe</option>
+  </select>
 </header>
 <p id="banner" class="banner" role="alert" hidden></p>
 
 <main class="layout">
 
   <!-- SOL PANEL -->
-  <aside class="panel left" aria-label="Oyun ayarları">
+  <aside class="panel left" aria-label="Game settings">
     <section>
-      <h2>Seviye</h2>
-      <div id="levels" class="levels" role="radiogroup" aria-label="Stockfish seviyesi"></div>
+      <h2>Level</h2>
+      <div id="levels" class="levels" role="radiogroup" aria-label="Stockfish level"></div>
       <p id="levelInfo" class="hint"></p>
     </section>
 
     <section>
-      <h2>Renginiz</h2>
-      <div id="colors" class="segmented" role="radiogroup" aria-label="Oynayacağınız renk">
-        <button type="button" role="radio" data-color="w">Beyaz</button>
-        <button type="button" role="radio" data-color="b">Siyah</button>
+      <h2>Your colour</h2>
+      <div id="colors" class="segmented" role="radiogroup" aria-label="The colour you play">
+        <button type="button" role="radio" data-color="w">White</button>
+        <button type="button" role="radio" data-color="b">Black</button>
       </div>
     </section>
 
     <section>
-      <h2>Turnuva saati</h2>
-      <div id="times" class="times" role="radiogroup" aria-label="Saat modu"></div>
+      <h2>Tournament clock</h2>
+      <div id="times" class="times" role="radiogroup" aria-label="Time control"></div>
       <div class="custom-time">
-        <button id="btnCustom" type="button" role="radio" class="chip">Özel</button>
-        <label><input id="customMin" type="number" min="1" max="180" value="20" inputmode="numeric"> dk</label>
-        <label>+ <input id="customInc" type="number" min="0" max="60" value="10" inputmode="numeric"> sn</label>
+        <button id="btnCustom" type="button" role="radio" class="chip">Custom</button>
+        <label><input id="customMin" type="number" min="1" max="180" value="20" inputmode="numeric"> min</label>
+        <label>+ <input id="customInc" type="number" min="0" max="60" value="10" inputmode="numeric"> s</label>
       </div>
     </section>
 
     <section>
-      <button id="btnNew" class="btn primary wide" type="button">Yeni Oyunu Başlat</button>
-      <p id="pendingNote" class="hint" hidden>Seçimleriniz yeni oyunda geçerli olur.</p>
+      <button id="btnNew" class="btn primary wide" type="button">Start New Game</button>
+      <p id="pendingNote" class="hint" hidden>Your choices take effect in the next game.</p>
     </section>
 
     <section>
-      <h2>Açılış</h2>
-      <p class="opening"><span id="ecoCode" class="eco">–</span><span id="ecoName">Başlangıç konumu</span></p>
+      <h2>Opening</h2>
+      <p class="opening"><span id="ecoCode" class="eco">–</span><span id="ecoName">Starting position</span></p>
     </section>
 
     <section>
-      <h2><label for="fenInput">FEN pozisyonu</label></h2>
-      <textarea id="fenInput" rows="2" spellcheck="false" autocomplete="off" placeholder="FEN dizisini buraya yapıştırın"></textarea>
+      <h2><label for="fenInput">FEN position</label></h2>
+      <textarea id="fenInput" rows="2" spellcheck="false" autocomplete="off" placeholder="Paste a FEN string here"></textarea>
       <p id="fenError" class="error" role="alert" hidden></p>
       <div class="row">
-        <button id="btnFenLoad" class="btn" type="button">FEN Yükle</button>
-        <button id="btnFenCopy" class="btn" type="button">FEN Kopyala</button>
+        <button id="btnFenLoad" class="btn" type="button">Load FEN</button>
+        <button id="btnFenCopy" class="btn" type="button">Copy FEN</button>
       </div>
     </section>
   </aside>
 
   <!-- ORTA ALAN -->
-  <section class="center" aria-label="Satranç tahtası">
+  <section class="center" aria-label="Chessboard">
     <div class="stage">
       <div id="stripTop" class="strip"></div>
       <div id="board" class="board">
         <div id="squares" class="layer squares"></div>
         <div id="pieces" class="layer"></div>
         <svg id="overlay" class="layer overlay" viewBox="0 0 8 8" aria-hidden="true"></svg>
-        <div id="promo" class="promo" role="dialog" aria-label="Piyon terfisi" hidden></div>
+        <div id="promo" class="promo" role="dialog" aria-label="Pawn promotion" hidden></div>
       </div>
       <div id="stripBottom" class="strip"></div>
-      <div id="evalbar" class="evalbar" role="img" aria-label="Değerlendirme">
+      <div id="evalbar" class="evalbar" role="img" aria-label="Evaluation">
         <div id="evalFill" class="eval-fill"></div>
         <span class="eval-mid"></span>
         <span id="evalWhite" class="eval-text w"></span>
@@ -90,63 +95,63 @@
   </section>
 
   <!-- SAĞ PANEL -->
-  <aside class="panel right" aria-label="Saat, hamleler ve analiz">
+  <aside class="panel right" aria-label="Clock, moves and analysis">
     <section class="clocks">
       <div id="clockW" class="clock"><span class="clock-name"></span><span class="lcd"></span></div>
       <div id="clockB" class="clock"><span class="clock-name"></span><span class="lcd"></span></div>
     </section>
 
     <section class="themes">
-      <div id="boardThemes" class="swatches" role="radiogroup" aria-label="Tahta rengi"></div>
-      <div id="pieceThemes" class="swatches" role="radiogroup" aria-label="Taş seti"></div>
+      <div id="boardThemes" class="swatches" role="radiogroup" aria-label="Board colour"></div>
+      <div id="pieceThemes" class="swatches" role="radiogroup" aria-label="Piece set"></div>
     </section>
 
     <section class="moves-wrap">
-      <h2>Hamleler</h2>
-      <div id="moves" class="moves" tabindex="0" aria-label="Hamle listesi"></div>
+      <h2>Moves</h2>
+      <div id="moves" class="moves" tabindex="0" aria-label="Move list"></div>
     </section>
 
     <section class="controls">
       <div class="row nav">
-        <button id="navFirst" class="btn" type="button" aria-label="Başa git" title="Başa git (Home)">⏮&#xFE0E;</button>
-        <button id="navPrev" class="btn" type="button" aria-label="Önceki hamle" title="Önceki hamle (←)">◀&#xFE0E;</button>
-        <button id="navNext" class="btn" type="button" aria-label="Sonraki hamle" title="Sonraki hamle (→)">▶&#xFE0E;</button>
-        <button id="navLast" class="btn" type="button" aria-label="Son hamle" title="Son hamle (End)">⏭&#xFE0E;</button>
-        <button id="btnFlip" class="btn" type="button" title="Tahtayı çevir">Çevir</button>
+        <button id="navFirst" class="btn" type="button" aria-label="Go to start" title="Go to start (Home)">⏮&#xFE0E;</button>
+        <button id="navPrev" class="btn" type="button" aria-label="Previous move" title="Previous move (←)">◀&#xFE0E;</button>
+        <button id="navNext" class="btn" type="button" aria-label="Next move" title="Next move (→)">▶&#xFE0E;</button>
+        <button id="navLast" class="btn" type="button" aria-label="Last move" title="Last move (End)">⏭&#xFE0E;</button>
+        <button id="btnFlip" class="btn" type="button" title="Flip the board">Flip</button>
       </div>
-      <button id="btnContinue" class="btn wide" type="button" disabled>Bu Pozisyondan Devam Et</button>
+      <button id="btnContinue" class="btn wide" type="button" disabled>Continue From This Position</button>
       <div class="row">
-        <button id="btnUndo" class="btn" type="button">Hamleyi Geri Al</button>
-        <button id="btnForce" class="btn" type="button" title="Motor düşünmeyi keser ve hemen oynar">Hemen Oynat</button>
-        <button id="btnDraw" class="btn" type="button" hidden>Beraberlik Öner</button>
-        <button id="btnResign" class="btn danger" type="button">Terk Et</button>
-        <button id="btnSummary" class="btn" type="button" hidden>Maç Özeti</button>
+        <button id="btnUndo" class="btn" type="button">Take Back Move</button>
+        <button id="btnForce" class="btn" type="button" title="The engine stops thinking and plays at once">Move Now</button>
+        <button id="btnDraw" class="btn" type="button" hidden>Offer Draw</button>
+        <button id="btnResign" class="btn danger" type="button">Resign</button>
+        <button id="btnSummary" class="btn" type="button" hidden>Game Summary</button>
       </div>
       <div class="row">
-        <button id="btnPgnSave" class="btn" type="button">PGN İndir</button>
-        <button id="btnPgnCopy" class="btn" type="button">PGN Kopyala</button>
-        <button id="btnSave" class="btn" type="button">Maçı Kaydet</button>
+        <button id="btnPgnSave" class="btn" type="button">Download PGN</button>
+        <button id="btnPgnCopy" class="btn" type="button">Copy PGN</button>
+        <button id="btnSave" class="btn" type="button">Save Game</button>
       </div>
     </section>
 
     <section class="analysis">
       <div class="analysis-head">
-        <h2>Analiz <small>Skill Level 9</small></h2>
+        <h2>Analysis <small>Skill Level 9</small></h2>
         <span id="anDepth" class="hint"></span>
       </div>
       <div class="analysis-body">
         <div class="accuracy">
           <strong id="accuracy">–</strong>
-          <span>Doğruluk</span>
+          <span>Accuracy</span>
         </div>
         <div class="analysis-text">
-          <p id="anMove">Hamleniz burada değerlendirilir.</p>
+          <p id="anMove">Your move is rated here.</p>
           <p id="anBest" class="hint"></p>
           <p id="anElo"></p>
         </div>
       </div>
-      <label class="switch best"><input id="bestToggle" type="checkbox"><span class="track"></span>En İyi Hamleyi Göster (Yeşil Ok)</label>
-      <label class="switch"><input id="threatToggle" type="checkbox"><span class="track"></span>Tehdit Okunu Göster (Kırmızı Ok)</label>
+      <label class="switch best"><input id="bestToggle" type="checkbox"><span class="track"></span>Show Best Move (Green Arrow)</label>
+      <label class="switch"><input id="threatToggle" type="checkbox"><span class="track"></span>Show Threat (Red Arrow)</label>
     </section>
   </aside>
 </main>
@@ -155,86 +160,87 @@
   <h2 id="goTitle"></h2>
   <p id="goReason" class="go-reason"></p>
   <div class="go-acc">
-    <div><strong id="goAccUser">–</strong><span>Sizin doğruluğunuz</span><b id="goEloUser"></b></div>
+    <div><strong id="goAccUser">–</strong><span>Your accuracy</span><b id="goEloUser"></b></div>
     <div><strong id="goAccEngine">–</strong><span id="goEngineName"></span><b id="goEloEngine"></b></div>
   </div>
-  <p class="hint go-note">Elo, hamle kalitesinden hesaplanan kaba bir tahmindir; tek maçta 300-400 puan yanılabilir.</p>
+  <p class="hint go-note">Elo is a rough estimate based on move quality; for a single game it can be off by 300-400 points.</p>
   <ul id="goCounts" class="go-counts"></ul>
   <div class="go-actions">
-    <button id="goSame" class="btn primary" type="button">Aynı Ayarlarla Yeni Oyun</button>
-    <button id="goSwap" class="btn" type="button">Renk Değiştirip Yeni Oyun</button>
-    <button id="goReview" class="btn" type="button">Tahtayı İncele</button>
+    <button id="goSame" class="btn primary" type="button">New Game, Same Settings</button>
+    <button id="goSwap" class="btn" type="button">New Game, Switch Colours</button>
+    <button id="goReview" class="btn" type="button">Review the Board</button>
   </div>
 </dialog>
 
 <dialog id="games" class="games" aria-labelledby="gamesTitle">
-  <div class="games-head"><h2 id="gamesTitle">Maçlarım</h2><button id="gamesClose" class="btn" type="button">Kapat</button></div>
+  <div class="games-head"><h2 id="gamesTitle">My Games</h2><button id="gamesClose" class="btn" type="button">Close</button></div>
   <ul id="gamesList"></ul>
   <details>
-    <summary>Başka yerde oynadığınız maçı ekleyin (PGN)</summary>
-    <textarea id="pgnInput" rows="5" spellcheck="false" aria-label="PGN metni" placeholder="Chess.com veya Lichess'ten aldığınız PGN'i yapıştırın"></textarea>
+    <summary>Add a game you played elsewhere (PGN)</summary>
+    <textarea id="pgnInput" rows="5" spellcheck="false" aria-label="PGN text" placeholder="Paste the PGN you got from Chess.com or Lichess"></textarea>
     <p id="pgnError" class="error" role="alert" hidden></p>
     <div class="pgn-opts">
-      <span>Renginiz:</span>
-      <label><input type="radio" name="pgnColor" value="w" checked> Beyaz</label>
-      <label><input type="radio" name="pgnColor" value="b"> Siyah</label>
-      <label class="btn file">Dosya Seç<input id="pgnFile" type="file" accept=".pgn,.txt"></label>
-      <button id="pgnImport" class="btn primary" type="button">Ekle ve Analiz Et</button>
+      <span>Your colour:</span>
+      <label><input type="radio" name="pgnColor" value="w" checked> White</label>
+      <label><input type="radio" name="pgnColor" value="b"> Black</label>
+      <label class="btn file">Choose File<input id="pgnFile" type="file" accept=".pgn,.txt"></label>
+      <button id="pgnImport" class="btn primary" type="button">Add and Analyse</button>
     </div>
   </details>
-  <p class="hint">Maçlar yalnızca bu tarayıcıda saklanır. Site verilerini silerseniz onlar da silinir; önemli maçları PGN olarak indirin.</p>
+  <p class="hint">Games are stored only in this browser. Clearing the site data deletes them too; download important games as PGN.</p>
 </dialog>
 
 <dialog id="net" class="games net" aria-labelledby="netTitle">
-  <div class="games-head"><h2 id="netTitle">İki kişilik maç</h2><button id="netClose" class="btn" type="button">Kapat</button></div>
+  <div class="games-head"><h2 id="netTitle">Two-player game</h2><button id="netClose" class="btn" type="button">Close</button></div>
 
   <div id="net-none">
-    <p>Aynı Wi-Fi ağındaki iki cihazla karşılıklı oynayabilirsiniz. Bunun için oyunun bir bilgisayarda çalışması gerekir:</p>
+    <p>Two devices on the same Wi-Fi network can play each other. For this, the game has to run on a computer:</p>
     <ol>
-      <li><a href="https://github.com/Xfilen/satranc-simulatoru/archive/refs/heads/main.zip">Projeyi indirin</a> ve zip dosyasını açın.</li>
-      <li><b>Baslat.bat</b> dosyasına çift tıklayın (bilgisayarda <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> kurulu olmalı).</li>
-      <li>Diğer telefon ya da bilgisayarda, açılan pencerede yazan adrese girin.</li>
+      <li><a href="https://github.com/Xfilen/Chess-Simulator/archive/refs/heads/main.zip">Download the project</a> and unzip it.</li>
+      <li>Double-click this file: <b>Baslat.bat</b> (requires <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a>).</li>
+      <li>On the other phone or computer, open the address shown in the window that appears.</li>
     </ol>
   </div>
 
   <div id="net-lobby" hidden>
-    <label class="net-field">Adınız <input id="netName" type="text" maxlength="20" placeholder="Oyuncu" autocomplete="off"></label>
-    <h3>Bekleyen maçlar</h3>
+    <label class="net-field">Your name <input id="netName" type="text" maxlength="20" placeholder="Player" autocomplete="off"></label>
+    <h3>Waiting games</h3>
     <ul id="netRooms"></ul>
-    <h3>Yeni maç</h3>
+    <h3>New game</h3>
     <div class="net-form">
-      <label class="net-field">Saat <select id="netTime"></select></label>
-      <label class="net-field">Renginiz <select id="netColor"><option value="">Rastgele</option><option value="w">Beyaz</option><option value="b">Siyah</option></select></label>
-      <button id="netCreate" class="btn primary" type="button">Maç Kur</button>
+      <label class="net-field">Clock <select id="netTime"></select></label>
+      <label class="net-field">Your colour <select id="netColor"><option value="">Random</option><option value="w">White</option><option value="b">Black</option></select></label>
+      <button id="netCreate" class="btn primary" type="button">Create Game</button>
     </div>
-    <label class="switch best"><input id="netAnalysis" type="checkbox" checked><span class="track"></span>Maç sırasında analiz açık (iki oyuncu için de)</label>
+    <label class="switch best"><input id="netAnalysis" type="checkbox" checked><span class="track"></span>Analysis on during the game (for both players)</label>
   </div>
 
   <div id="net-wait" hidden>
-    <p>Rakip bekleniyor. Diğer cihaz aynı Wi-Fi ağındayken tarayıcısında bu adresi açsın:</p>
-    <div class="net-url"><code id="netUrl"></code><button id="netCopy" class="btn" type="button">Kopyala</button></div>
+    <p>Waiting for an opponent. On the other device, connected to the same Wi-Fi, open this address in the browser:</p>
+    <div class="net-url"><code id="netUrl"></code><button id="netCopy" class="btn" type="button">Copy</button></div>
     <p id="netUrlAlt" class="hint"></p>
-    <p class="hint">Windows güvenlik duvarı sorarsa özel ağlar için izin verin.</p>
-    <button id="netCancel" class="btn" type="button">Vazgeç</button>
+    <p class="hint">If Windows Firewall asks, allow access for private networks.</p>
+    <button id="netCancel" class="btn" type="button">Cancel</button>
   </div>
 
   <div id="net-match" hidden>
     <p id="netMatch"></p>
-    <button id="netLeave" class="btn danger" type="button">Maçtan Ayrıl</button>
+    <button id="netLeave" class="btn danger" type="button">Leave Game</button>
   </div>
 </dialog>
 
 <div id="offerBar" class="offer" role="alert" hidden>
   <span id="offerText"></span>
-  <button id="offerYes" class="btn primary" type="button">Kabul Et</button>
-  <button id="offerNo" class="btn" type="button">Reddet</button>
+  <button id="offerYes" class="btn primary" type="button">Accept</button>
+  <button id="offerNo" class="btn" type="button">Decline</button>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="lib/chess.js"></script>
 <script src="lib/eco.js"></script>
-<script src="ag.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="lang.js?v=4"></script>
+<script src="ag.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

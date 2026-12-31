@@ -8,6 +8,7 @@ Kural denetimi oyuncuların tarayıcısındadır (chess.js); sunucu sırayı, sa
 """
 import argparse
 import json
+import locale
 import os
 import random
 import re
@@ -20,7 +21,7 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-PUBLIC_FILES = {'index.html', 'app.js', 'ag.js', 'style.css'}
+PUBLIC_FILES = {'index.html', 'app.js', 'ag.js', 'lang.js', 'style.css'}
 PUBLIC_DIRS = {'lib', 'pieces'}          # .git gibi klasörler ağa açılmaz
 
 POLL_SECONDS = 8          # yeni bir şey yoksa bekleyen istek bu kadar tutulur
@@ -85,7 +86,7 @@ class Room:
         for color, p in self.players.items():
             if secrets.compare_digest(p.token, str(token)):
                 return color
-        raise ApiError(404, 'Bu maç artık yok.')
+        raise ApiError(404, 'This game no longer exists.')
 
     def finish(self, kind, side=None):
         spent = self.elapsed()
@@ -128,7 +129,7 @@ class Room:
 # ------------------------------------------------------------ İstekler
 def clean_name(value):
     name = re.sub(r'[\x00-\x1f\x7f]', '', str(value or '')).strip()[:20]
-    return name or 'Oyuncu'
+    return name or 'Player'
 
 
 def sweep():
@@ -141,7 +142,7 @@ def sweep():
 def find(data):
     room = rooms.get(str(data.get('kod')))
     if not room:
-        raise ApiError(404, 'Bu maç artık yok.')
+        raise ApiError(404, 'This game no longer exists.')
     color = room.color_of(data.get('token', ''))
     room.players[color].seen = now()
     room.check_flag()
@@ -158,10 +159,10 @@ def api_info(data):
 def api_create(data):
     sweep()
     if len(rooms) >= MAX_ROOMS:
-        raise ApiError(429, 'Çok fazla açık maç var.')
+        raise ApiError(429, 'There are too many open games.')
     tc = str(data.get('tc'))
     if not re.fullmatch(r'\d{1,3}\+\d{1,2}', tc) or not 1 <= int(tc.split('+')[0]) <= 180 or int(tc.split('+')[1]) > 60:
-        raise ApiError(400, 'Saat ayarı geçersiz.')
+        raise ApiError(400, 'Invalid time control.')
     color = data.get('renk') if data.get('renk') in ('w', 'b') else random.choice('wb')
     code = next(c for c in iter(lambda: str(random.randint(1000, 9999)), None) if c not in rooms)
     room = rooms[code] = Room(code, clean_name(data.get('ad')), tc, color, bool(data.get('analiz')))
@@ -171,7 +172,7 @@ def api_create(data):
 def api_join(data):
     room = rooms.get(str(data.get('kod')))
     if not room or len(room.players) != 1:
-        raise ApiError(404, 'Bu maça artık katılınamıyor.')
+        raise ApiError(404, 'This game can no longer be joined.')
     color = other(next(iter(room.players)))
     room.players[color] = Player(clean_name(data.get('ad')))
     room.started = int(time.time() * 1000)
@@ -185,7 +186,7 @@ def api_poll(data):
     if data.get('don'):                    # kapanan sekmeden dönüş: aynı oyuncu başka sekmede açıksa verilmez
         held = rooms.get(str(data.get('kod')))
         if held and held.players[held.color_of(data.get('token', ''))].online():
-            raise ApiError(409, 'Bu oyuncu başka bir sekmede bağlı.')
+            raise ApiError(409, 'This player is connected in another tab.')
     room, color = find(data)
     me, deadline = room.players[color], now() + POLL_SECONDS
     known = (data.get('v'), data.get('rakip'), data.get('rakipYok'))
@@ -226,7 +227,7 @@ def api_move(data):
                 room.finish('tahta')
             lock.notify_all()
             return {'durum': room.state(color)}
-    raise ApiError(409, 'Hamle kabul edilmedi.', room.state(color))
+    raise ApiError(409, 'The move was not accepted.', room.state(color))
 
 
 def api_offer(data):
@@ -237,7 +238,7 @@ def api_offer(data):
                        or (kind == 'berabere' and room.playing() and room.moves)
                        or (kind == 'geri' and room.playing() and room.undo_target(color if answer is None else other(color)) >= 0))
     if not allowed or data.get('tur') != room.round:
-        raise ApiError(409, 'Bu teklif şu an yapılamaz.', room.state(color))
+        raise ApiError(409, 'This offer is not possible right now.', room.state(color))
     theirs = offer and offer['tip'] == kind and offer['kim'] != color
     if answer is False:
         if theirs:
@@ -256,7 +257,7 @@ def api_offer(data):
     elif answer is None:
         room.offer = {'tip': kind, 'kim': color}
     else:
-        raise ApiError(409, 'Teklif geri çekilmiş.', room.state(color))
+        raise ApiError(409, 'The offer was withdrawn.', room.state(color))
     room.v += 1
     lock.notify_all()
     return {'durum': room.state(color)}
@@ -320,19 +321,19 @@ class Handler(SimpleHTTPRequestHandler):
         # JSON şartı, başka sitelerin bu sunucuya gizlice istek göndermesini engeller
         if not 0 < length <= 4096 or 'application/json' not in self.headers.get('Content-Type', ''):
             self.close_connection = True
-            return self.reply(400, {'hata': 'Geçersiz istek.'})
+            return self.reply(400, {'hata': 'Invalid request.'})
         try:
             data = json.loads(self.rfile.read(length))
             action = API.get(self.path.removeprefix('/api/'))
             if not action or not isinstance(data, dict):
-                return self.reply(404, {'hata': 'Bilinmeyen istek.'})
+                return self.reply(404, {'hata': 'Unknown request.'})
             with lock:
                 body = action(data)
             self.reply(200, body)
         except ApiError as e:
             self.reply(e.status, {'hata': e.text, 'durum': e.state})
         except ValueError:
-            self.reply(400, {'hata': 'Geçersiz istek.'})
+            self.reply(400, {'hata': 'Invalid request.'})
 
     def reply(self, status, body):
         raw = json.dumps(body, ensure_ascii=False).encode()
@@ -391,24 +392,46 @@ def main():
         except OSError:
             continue
     if not server:
-        sys.exit(f'{args.port}-{port} arasındaki kapıların hepsi dolu.')
+        sys.exit(say('busy').format(args.port, port))
     addresses = [] if args.yerel else lan_addresses()
 
-    print('\n  Satranç sunucusu çalışıyor.\n')
-    print(f'  Bu bilgisayarda:   http://localhost:{port}')
+    print(f'\n  {say("running")}\n')
+    print(f'  {say("here"):<25}http://localhost:{port}')
     if addresses:
-        print(f'  Diğer cihazda:     http://{addresses[0]}:{port}')
+        print(f'  {say("there"):<25}http://{addresses[0]}:{port}')
         for a in addresses[1:]:
-            print(f'     açılmazsa:      http://{a}:{port}')
-        print('\n  Diğer telefon ya da bilgisayar aynı Wi-Fi ağında olmalı.')
-        print('  Windows güvenlik duvarı sorarsa "Özel ağlar" için izin verin.')
-    print('\n  Kapatmak için bu pencereyi kapatın.\n', flush=True)
+            print(f'  {say("else"):<25}http://{a}:{port}')
+        print(f'\n  {say("wifi")}')
+        print(f'  {say("firewall")}')
+    print(f'\n  {say("close")}\n', flush=True)
     if not args.tarayicisiz:
         threading.Timer(.5, webbrowser.open, [f'http://localhost:{port}']).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+
+
+# Pencere metinleri bilgisayarın dilindedir: İngilizce, Almanca, Türkçe
+CONSOLE = {
+    'running': ('Chess server is running.', 'Der Schachserver läuft.', 'Satranç sunucusu çalışıyor.'),
+    'here': ('On this computer:', 'Auf diesem Computer:', 'Bu bilgisayarda:'),
+    'there': ('On the other device:', 'Auf dem anderen Gerät:', 'Diğer cihazda:'),
+    'else': ('if it does not open:', 'falls nicht erreichbar:', 'açılmazsa:'),
+    'wifi': ('The other phone or computer must be on the same Wi-Fi network.',
+             'Das andere Smartphone oder der andere Computer muss im selben WLAN sein.',
+             'Diğer telefon ya da bilgisayar aynı Wi-Fi ağında olmalı.'),
+    'firewall': ('If Windows Firewall asks, allow access for "Private networks".',
+                 'Falls die Windows-Firewall nachfragt, erlauben Sie „Private Netzwerke“.',
+                 'Windows güvenlik duvarı sorarsa "Özel ağlar" için izin verin.'),
+    'close': ('Close this window to stop the server.', 'Zum Beenden dieses Fenster schließen.', 'Kapatmak için bu pencereyi kapatın.'),
+    'busy': ('All ports from {}-{} are in use.', 'Alle Ports von {}-{} sind belegt.', '{}-{} arasındaki kapıların hepsi dolu.'),
+}
+
+
+def say(key):
+    code = (locale.getlocale()[0] or os.environ.get('LANG') or '')[:2].lower()      # tr_TR, Turkish_Türkiye, de_DE, German_Germany
+    return CONSOLE[key][{'de': 1, 'ge': 1, 'tr': 2, 'tu': 2}.get(code, 0)]
 
 
 addresses, port = [], 8000

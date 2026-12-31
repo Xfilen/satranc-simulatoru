@@ -1,6 +1,6 @@
 'use strict';
 /* FIDE Satranç Turnuva Simülatörü
- * Bağımlılıklar: lib/chess.js (kurallar), lib/eco.js (açılışlar), lib/stockfish.js (Web Worker), ag.js (iki kişilik ağ maçı) */
+ * Bağımlılıklar: lang.js (arayüz dili), lib/chess.js (kurallar), lib/eco.js (açılışlar), lib/stockfish.js (Web Worker), ag.js (iki kişilik ağ maçı) */
 
 // ============================================================ Sabitler
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -9,28 +9,28 @@ const FILES = 'abcdefgh';
 const LEVELS = [
   { skill: 0, elo: 1350 }, { skill: 2, elo: 1550 }, { skill: 3, elo: 1750 },
   { skill: 4, elo: 2000 }, { skill: 5, elo: 2150 }, { skill: 6, elo: 2300 },
-  { skill: 7, elo: 2420 }, { skill: 8, elo: 2550, title: 'GM' }, { skill: 9, elo: 2650, title: 'Süper GM' },
+  { skill: 7, elo: 2420 }, { skill: 8, elo: 2550, title: 'GM' }, { skill: 9, elo: 2650, title: 'Super GM' },
 ];
 const TIME_GROUPS = [
   ['Bullet', ['1+0', '2+1']],
   ['Blitz', ['3+0', '3+2', '5+0']],
   ['Rapid', ['10+0', '10+5', '15+10']],
-  ['Klasik', ['30+0', '90+30']],
+  ['Classical', ['30+0', '90+30']],
 ];
 const BOARDS = [
-  ['green', 'Turnuva Yeşili', '#eeeed2', '#769656'], ['wood', 'Klasik Ahşap', '#f0d9b5', '#b58863'],
-  ['blue', 'Turnuva Mavisi', '#dee3e6', '#8ca2ad'], ['gray', 'Koyu Gri', '#d9d9d9', '#595959'],
+  ['green', 'Tournament Green', '#eeeed2', '#769656'], ['wood', 'Classic Wood', '#f0d9b5', '#b58863'],
+  ['blue', 'Tournament Blue', '#dee3e6', '#8ca2ad'], ['gray', 'Dark Grey', '#d9d9d9', '#595959'],
 ];
-const PIECE_SETS = [['staunton', 'Klasik Staunton'], ['neo', 'Neo'], ['alpha', 'Alpha'], ['merida', 'Merida']];
+const PIECE_SETS = [['staunton', 'Classic Staunton'], ['neo', 'Neo'], ['alpha', 'Alpha'], ['merida', 'Merida']];
 
 const CLASSES = {
-  brilliant:  { label: 'Parlak',     color: '#1baca6', text: '!!', nag: 3 },
-  great:      { label: 'Harika',     color: '#3f86d6', text: '!',  nag: 1 },
-  best:       { label: 'En İyi',     color: '#4f9a3a', icon: 'star' },
-  good:       { label: 'İyi',        color: '#8cbf5f', icon: 'check' },
-  inaccuracy: { label: 'Şüpheli',    color: '#e8b321', text: '?!', nag: 6 },
-  mistake:    { label: 'Hata',       color: '#e8812a', text: '?',  nag: 2 },
-  blunder:    { label: 'Büyük Hata', color: '#d1342b', text: '??', nag: 4 },
+  brilliant:  { label: 'Brilliant',     color: '#1baca6', text: '!!', nag: 3 },
+  great:      { label: 'Great',     color: '#3f86d6', text: '!',  nag: 1 },
+  best:       { label: 'Best',     color: '#4f9a3a', icon: 'star' },
+  good:       { label: 'Good',        color: '#8cbf5f', icon: 'check' },
+  inaccuracy: { label: 'Inaccuracy',    color: '#e8b321', text: '?!', nag: 6 },
+  mistake:    { label: 'Mistake',       color: '#e8812a', text: '?',  nag: 2 },
+  blunder:    { label: 'Blunder', color: '#d1342b', text: '??', nag: 4 },
 };
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const ANALYSIS_MS = 700;
@@ -150,10 +150,11 @@ function parseInfo(line) {
 
 function engineFailed() {
   showBanner(location.protocol === 'file:'
-    ? 'Stockfish, dosyaya çift tıklayarak açılan sayfada çalışamaz. Uygulamayı GitHub Pages üzerinden veya yerel bir sunucuyla açın (README dosyasına bakın).'
-    : 'Stockfish motoru yüklenemedi. lib/stockfish.js ve lib/stockfish.wasm dosyalarının yayında olduğunu kontrol edip sayfayı yenileyin.');
+    ? 'Stockfish cannot run on a page opened by double-clicking the file. Open the app on GitHub Pages or through a local server (see the README).'
+    : 'The Stockfish engine could not be loaded. Check that lib/stockfish.js and lib/stockfish.wasm are available, then reload the page.');
 }
-function showBanner(text) { $('banner').textContent = text; $('banner').hidden = false; }
+let bannerKey = '';
+function showBanner(key) { bannerKey = key; $('banner').textContent = T(key); $('banner').hidden = false; }
 
 const gameEngine = new Engine({ Hash: 16, 'Move Overhead': 100 });
 // Koç motoru sabit Skill 9 / 2650 Elo ayarındadır. Skill sınırı aramayı değil, yalnızca en sonda seçilen
@@ -223,8 +224,8 @@ function tick() {
 function flagFall(side) {
   // FIDE 6.9: rakibin mat etme olanağı yoksa süre bitimi beraberedir
   const winner = other(side);
-  if (canMate(winner)) finish(winner === 'w' ? '1-0' : '0-1', 'Süre bitti', 'time forfeit');
-  else finish('1/2-1/2', 'Süre bitti, ancak rakibin mat edecek materyali yok', 'time forfeit');
+  if (canMate(winner)) finish(winner === 'w' ? '1-0' : '0-1', 'Time ran out', 'time forfeit');
+  else finish('1/2-1/2', 'Time ran out, but the opponent has no mating material', 'time forfeit');
 }
 
 function canMate(color) {
@@ -274,11 +275,11 @@ function applyMove({ from, to, promotion }, animate = true) {
 
 function checkEnd() {
   const c = G.chess;
-  if (c.isCheckmate()) finish(c.turn() === 'w' ? '0-1' : '1-0', 'Şah mat');
-  else if (c.isStalemate()) finish('1/2-1/2', 'Pat');
-  else if (c.isInsufficientMaterial()) finish('1/2-1/2', 'Yetersiz materyal');
-  else if (c.isThreefoldRepetition()) finish('1/2-1/2', 'Üç kez konum tekrarı');
-  else if (c.isDrawByFiftyMoves()) finish('1/2-1/2', '50 hamle kuralı');
+  if (c.isCheckmate()) finish(c.turn() === 'w' ? '0-1' : '1-0', 'Checkmate');
+  else if (c.isStalemate()) finish('1/2-1/2', 'Stalemate');
+  else if (c.isInsufficientMaterial()) finish('1/2-1/2', 'Insufficient material');
+  else if (c.isThreefoldRepetition()) finish('1/2-1/2', 'Threefold repetition');
+  else if (c.isDrawByFiftyMoves()) finish('1/2-1/2', 'Fifty-move rule');
 }
 
 function finish(result, reason, termination = 'normal') {
@@ -392,7 +393,7 @@ function analyse() {
 function terminalEval(i) {
   const c = new Chess(G.pos[i].fen);
   if (c.isCheckmate()) return { mate: 0, winner: other(c.turn()), done: true, lines: [], depth: 0 };
-  if (c.isDraw() || c.isStalemate() || (G.over && i === G.moves.length && G.over.reason === 'Üç kez konum tekrarı')) {
+  if (c.isDraw() || c.isStalemate() || (G.over && i === G.moves.length && G.over.reason === 'Threefold repetition')) {
     return { cp: 0, draw: true, done: true, lines: [], depth: 0 };
   }
   return null;
@@ -513,15 +514,16 @@ function accuracy(color) {
 const MIN_ELO_MOVES = 10;
 function performanceElo(color) {
   const mine = G.moves.filter(m => m.color === color);
-  if (mine.length < MIN_ELO_MOVES) return { why: `Elo için en az ${MIN_ELO_MOVES} hamle gerekir` };
+  if (mine.length < MIN_ELO_MOVES) return { why: T('Elo needs at least {n} moves', { n: MIN_ELO_MOVES }) };
   const rated = mine.filter(m => m.cls);
-  if (rated.length < mine.length) return { why: `Elo hesaplanıyor (${rated.length}/${mine.length})` };
+  if (rated.length < mine.length) return { why: T('Calculating Elo ({done}/{all})', { done: rated.length, all: mine.length }) };
   const acpl = rated.reduce((s, m) => s + m.cpl, 0) / rated.length;
   return { elo: Math.round(clamp(3100 * Math.exp(-0.01 * acpl), 400, 3000) / 50) * 50 };
 }
-const eloText = p => (p.elo ? `Yaklaşık ${p.elo} Elo` : p.why);
+const eloText = p => (p.elo ? T('About {n} Elo', { n: p.elo }) : p.why);
 
-const pct = v => (v === null ? '–' : `%${v.toFixed(1).replace('.', ',')}`);
+const num = v => (langInfo().comma ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
+const pct = v => (v === null ? '–' : { en: `${num(v)}%`, de: `${num(v)}\u00a0%`, tr: `%${num(v)}` }[langInfo().code]);
 
 function evalText(ev) {
   if (ev.winner) return ev.winner === 'w' ? '1-0' : '0-1';
@@ -657,7 +659,7 @@ function badgeShape(cls) {
   else inner = `<text x="10" y="14.6" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="13" fill="#fff">${c.text}</text>`;
   return `<circle cx="10" cy="10" r="9.6" fill="${c.color}"/>${inner}`;
 }
-const badgeIcon = cls => `<svg viewBox="0 0 20 20" role="img" aria-label="${CLASSES[cls].label}">${badgeShape(cls)}</svg>`;
+const badgeIcon = cls => `<svg viewBox="0 0 20 20" role="img" aria-label="${T(CLASSES[cls].label)}">${badgeShape(cls)}</svg>`;
 
 /** Görüntülenen konumda işaretlenecek hamle: oyuncunun son hamlesi (incelemede son oynanan hamle). */
 function annotatedMove() {
@@ -719,7 +721,7 @@ function renderStrips() {
       return `<img${gap} data-c="${enemy}" src="${pieceSrc(enemy + t.toUpperCase())}" alt="">`;
     }).join('');
     const adv = color === 'w' ? diff : -diff;
-    const html = `<span class="who">${color === G.user ? 'Siz' : escHtml(engineName())}</span><span class="caps" aria-label="Alınan taşlar">${imgs}</span>${adv > 0 ? `<span class="diff">+${adv}</span>` : ''}`;
+    const html = `<span class="who">${color === G.user ? T('You') : escHtml(engineName())}</span><span class="caps" aria-label="${T('Captured pieces')}">${imgs}</span>${adv > 0 ? `<span class="diff">+${adv}</span>` : ''}`;
     if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   };
   strip($('stripTop'), flipped ? 'w' : 'b');
@@ -755,19 +757,19 @@ function renderClocks() {
     const past = !live();
     const ms = past ? (G.view ? G.moves[G.view - 1].clocks[c] : G.base) : G.clocks[c];
     const text = clockText(ms), lcd = el.lastElementChild;
-    if (lcd.dataset.t !== text) { lcd.innerHTML = lcdSvg(text); lcd.dataset.t = text; el.setAttribute('aria-label', `${c === 'w' ? 'Beyaz' : 'Siyah'} saat ${text}`); }
-    const name = `${c === 'w' ? 'Beyaz' : 'Siyah'} · ${c === G.user ? 'Siz' : engineName()}`;
+    if (lcd.dataset.t !== text) { lcd.innerHTML = lcdSvg(text); lcd.dataset.t = text; el.setAttribute('aria-label', T('{color} clock {time}', { color: c === 'w' ? T('White') : T('Black'), time: text })); }
+    const name = `${c === 'w' ? T('White') : T('Black')} · ${c === G.user ? T('You') : engineName()}`;
     if (el.firstElementChild.textContent !== name) el.firstElementChild.textContent = name;
     el.classList.toggle('active', !G.over && sideToMove() === c);
     el.classList.toggle('low', ms < 30000);
   }
 }
 
-const spentText = ms => (ms === null ? '' : ms < 60000 ? `${(ms / 1000).toFixed(1).replace('.', ',')} sn` : `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`);
+const spentText = ms => (ms === null ? '' : ms < 60000 ? T('{n} s', { n: num(ms / 1000) }) : `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`);
 
 function renderMoves() {
   const box = $('moves');
-  if (!G.moves.length) { box.innerHTML = '<p class="empty">Henüz hamle yok. Saat ilk hamleyle başlar.</p>'; return; }
+  if (!G.moves.length) { box.innerHTML = `<p class="empty">${T('No moves yet. The clock starts with the first move.')}</p>`; return; }
   const cell = i => {
     const m = G.moves[i];
     return `<button type="button" class="mv${i + 1 === G.view ? ' current' : ''}" data-ply="${i + 1}"><b>${m.san}</b>${m.cls ? badgeIcon(m.cls) : ''}<small>${spentText(m.spent)}</small></button>`;
@@ -797,7 +799,7 @@ function openingAt(ply) {
 function renderOpening() {
   const o = openingAt(G.view);
   $('ecoCode').textContent = o ? o.code : '–';
-  $('ecoName').textContent = o ? o.name : G.startFen === START_FEN ? 'Başlangıç konumu' : 'Özel konum';
+  $('ecoName').textContent = o ? o.name : G.startFen === START_FEN ? T('Starting position') : T('Custom position');
 }
 
 function renderControls() {
@@ -821,12 +823,12 @@ function renderStatus() {
   let t;
   if (G.over) {
     const done = G.pos.filter(p => p.ev?.done).length;
-    t = `${resultText(G.over.result)}${G.over.reason}${done < G.pos.length ? ` · Analiz ediliyor ${done}/${G.pos.length}` : ''}`;
+    t = `${resultText(G.over.result)}${T(G.over.reason)}${done < G.pos.length ? ` · ${T('Analysing {done}/{all}', { done, all: G.pos.length })}` : ''}`;
   }
-  else if (!live()) t = 'Geçmiş konumu inceliyorsunuz';
+  else if (!live()) t = T('You are viewing an earlier position');
   else if (Net.statusText()) t = Net.statusText();
-  else if (sideToMove() === G.user) t = G.chess.inCheck() ? 'Şah! Sıra sizde' : 'Sıra sizde';
-  else t = premove ? 'Ön hamle hazır, rakip düşünüyor' : 'Rakip düşünüyor, ön hamle yapabilirsiniz';
+  else if (sideToMove() === G.user) t = G.chess.inCheck() ? T('Check! Your move') : T('Your move');
+  else t = premove ? T('Premove set, your opponent is thinking') : T('Your opponent is thinking, you can premove');
   if ($('status').textContent !== t) $('status').textContent = t;
 }
 
@@ -839,9 +841,9 @@ function renderEval() {
   const whiteSide = w >= 50;
   $('evalWhite').textContent = whiteSide ? text : '';
   $('evalBlack').textContent = whiteSide ? '' : text;
-  $('evalbar').setAttribute('aria-label', `Değerlendirme (Beyaz açısından): ${text}`);
-  $('evalbar').title = ev?.cp !== undefined ? `${ev.cp} santipiyon, derinlik ${ev.depth}` : text;
-  $('anDepth').textContent = ev?.depth ? `${text} · derinlik ${ev.depth}` : '';
+  $('evalbar').setAttribute('aria-label', T("Evaluation (from White's side): {score}", { score: text }));
+  $('evalbar').title = ev?.cp !== undefined ? T('{n} centipawns, depth {depth}', { n: ev.cp, depth: ev.depth }) : text;
+  $('anDepth').textContent = ev?.depth ? T('{score} · depth {depth}', { score: text, depth: ev.depth }) : '';
 }
 
 function renderAnalysis(moves = true) {
@@ -852,20 +854,20 @@ function renderAnalysis(moves = true) {
   $('anElo').textContent = G.over ? eloText(performanceElo(G.user)) : '';
   const m = annotatedMove();
   const best = $('anBest');
-  if (Net.hidden()) { $('anMove').textContent = 'Analiz maç bitince açılır.'; best.textContent = ''; return; }
-  if (!m) { $('anMove').textContent = 'Hamleniz burada değerlendirilir.'; best.textContent = ''; return; }
+  if (Net.hidden()) { $('anMove').textContent = T('Analysis opens when the game ends.'); best.textContent = ''; return; }
+  if (!m) { $('anMove').textContent = T('Your move is rated here.'); best.textContent = ''; return; }
   const k = G.moves.indexOf(m), before = G.pos[k];
-  if (!m.cls) { $('anMove').textContent = `${m.san} değerlendiriliyor`; best.textContent = ''; return; }
-  $('anMove').innerHTML = `<span style="color:${CLASSES[m.cls].color}">${CLASSES[m.cls].label}</span> ${m.san}`;
+  if (!m.cls) { $('anMove').textContent = T('Rating {move}', { move: m.san }); best.textContent = ''; return; }
+  $('anMove').innerHTML = `<span style="color:${CLASSES[m.cls].color}">${T(CLASSES[m.cls].label)}</span> ${m.san}`;
   best.textContent = m.uci === m.best || m.cls === 'best'
-    ? (m.color === G.user ? 'En iyi hamleyi oynadınız.' : 'Rakip en iyi hamleyi oynadı.')
-    : before.ev.lines[0] ? `En iyi devam: ${pvToSan(before.fen, before.ev.lines[0].pv)}` : '';
+    ? (m.color === G.user ? T('You played the best move.') : T('Your opponent played the best move.'))
+    : before.ev.lines[0] ? T('Best line: {line}', { line: pvToSan(before.fen, before.ev.lines[0].pv) }) : '';
 }
 
 function renderSettings() {
   document.querySelectorAll('.level').forEach((b, i) => b.setAttribute('aria-checked', i === settings.level));
   const lv = LEVELS[settings.level];
-  $('levelInfo').textContent = `Skill ${lv.skill} · ${lv.elo} Elo${lv.title ? ' · ' + lv.title : ''}`;
+  $('levelInfo').textContent = `Skill ${lv.skill} · ${lv.elo} Elo${lv.title ? ' · ' + T(lv.title) : ''}`;
   document.querySelectorAll('#colors button').forEach(b => b.setAttribute('aria-checked', b.dataset.color === settings.color));
   document.querySelectorAll('#times .chip').forEach(b => b.setAttribute('aria-checked', !settings.custom && b.dataset.tc === settings.tc));
   $('btnCustom').setAttribute('aria-checked', settings.custom);
@@ -945,7 +947,7 @@ function onPointerDown(e) {
   if (e.button !== 0) return;
   if (marks.size) { marks.clear(); renderOverlay(); }
   if (!sq || G.over) return;
-  if (!live()) { toast('Geçmiş konumdasınız. Son hamleye dönün veya bu pozisyondan devam edin.'); return; }
+  if (!live()) { toast(T('You are at an earlier position. Go to the last move or continue from here.')); return; }
   e.preventDefault();
   if (selected && selected !== sq && targets(selected).has(sq)) {
     // Ön hamlede kendi taşının üstüne tıklamak yeniden seçim sayılır
@@ -1018,7 +1020,7 @@ function cancelDrag(restore = true) {
 function openPromo(from, to, color) {
   promo = { from, to, color };
   const [x, y] = xy(to), dir = y === 0 ? 1 : -1;
-  $('promo').innerHTML = [['q', 'Vezir'], ['r', 'Kale'], ['b', 'Fil'], ['n', 'At']].map(([t, name], i) =>
+  $('promo').innerHTML = [['q', T('Queen')], ['r', T('Rook')], ['b', T('Bishop')], ['n', T('Knight')]].map(([t, name], i) =>
     `<button type="button" data-p="${t}" aria-label="${name}" title="${name}" style="left:${x * 12.5}%;top:${(y + dir * i) * 12.5}%"><img src="${pieceSrc(color + t.toUpperCase())}" alt=""></button>`).join('');
   $('promo').hidden = false;
   $('promo').querySelector('button').focus({ preventScroll: true });
@@ -1094,7 +1096,7 @@ async function copyText(text, message) {
     t.select();
     const ok = document.execCommand('copy');
     t.remove();
-    if (!ok) { toast('Kopyalanamadı. Tarayıcı pano iznini engelledi.'); return; }
+    if (!ok) { toast(T('Could not copy. The browser blocked clipboard access.')); return; }
   }
   toast(message);
 }
@@ -1102,16 +1104,16 @@ async function copyText(text, message) {
 // ============================================================ FEN
 function fenProblem(fen) {
   const v = validateFen(fen);
-  if (!v.ok) return 'Geçersiz FEN: dizide 6 alan ve 8 satırlık doğru bir dizilim olmalı.';
+  if (!v.ok) return T('Invalid FEN: it needs 6 fields and a correct 8-row layout.');
   let c;
-  try { c = new Chess(fen); } catch { return 'Geçersiz FEN.'; }
+  try { c = new Chess(fen); } catch { return T('Invalid FEN.'); }
   const turn = c.turn(), enemyKing = c.findPiece({ type: 'k', color: other(turn) })[0];
-  if (c.isAttacked(enemyKing, turn)) return 'Kural dışı konum: sırası olmayan taraf şah altında.';
+  if (c.isAttacked(enemyKing, turn)) return T('Illegal position: the side not to move is in check.');
   for (const col of ['w', 'b']) {
     const n = c.board().flat().filter(p => p?.color === col);
-    if (n.length > 16 || n.filter(p => p.type === 'p').length > 8) return 'Kural dışı konum: bir tarafın taş sayısı fazla.';
+    if (n.length > 16 || n.filter(p => p.type === 'p').length > 8) return T('Illegal position: one side has too many pieces.');
   }
-  if (c.isCheckmate() || c.isStalemate() || c.isDraw()) return 'Bu konumda oyun zaten bitmiş.';
+  if (c.isCheckmate() || c.isStalemate() || c.isDraw()) return T('The game is already over in this position.');
   return null;
 }
 function loadFen() {
@@ -1120,12 +1122,12 @@ function loadFen() {
   // Sık yapılan eksiklik: hamle sayaçları olmadan yapıştırılan FEN
   const parts = fen.split(' ');
   if (parts.length >= 1 && parts.length < 6 && parts[0].includes('/')) fen = [...parts, ...['w', '-', '-', '0', '1'].slice(parts.length - 1)].join(' ');
-  const problem = fen ? fenProblem(fen) : 'Önce bir FEN dizisi yapıştırın.';
+  const problem = fen ? fenProblem(fen) : T('Paste a FEN string first.');
   $('fenError').hidden = !problem;
   $('fenError').textContent = problem || '';
   if (problem) return;
   newGame({ fen });
-  toast('Konum yüklendi.');
+  toast(T('Position loaded.'));
 }
 
 // ============================================================ Oyun sonu penceresi
@@ -1134,8 +1136,8 @@ function fillGameOver() {
   if (!G.over) return;
   const { result, reason } = G.over;
   const draw = result === '1/2-1/2', userWon = result === (G.user === 'w' ? '1-0' : '0-1');
-  $('goTitle').textContent = result === '*' ? 'Maç özeti' : draw ? 'Berabere' : userWon ? 'Kazandınız' : 'Kaybettiniz';
-  $('goReason').textContent = resultText(result) + reason;
+  $('goTitle').textContent = result === '*' ? T('Game summary') : draw ? T('Draw') : userWon ? T('You won') : T('You lost');
+  $('goReason').textContent = resultText(result) + T(reason);
   $('goEloUser').textContent = eloText(performanceElo(G.user));
   $('goEloEngine').textContent = eloText(performanceElo(other(G.user)));
   $('goAccUser').textContent = pct(accuracy(G.user));
@@ -1144,7 +1146,7 @@ function fillGameOver() {
   Net.fillRematch();
   const mine = G.moves.filter(m => m.color === G.user);
   $('goCounts').innerHTML = Object.keys(CLASSES).map(k =>
-    `<li>${badgeIcon(k)}${CLASSES[k].label}<b>${mine.filter(m => m.cls === k).length}</b></li>`).join('');
+    `<li>${badgeIcon(k)}${T(CLASSES[k].label)}<b>${mine.filter(m => m.cls === k).length}</b></li>`).join('');
 }
 
 // ============================================================ Kayıtlı maçlar (tarayıcıda saklanır)
@@ -1154,7 +1156,7 @@ function readGames() {
 }
 function writeGames(list) {
   try { localStorage.setItem(GAMES_KEY, JSON.stringify(list)); return true; }
-  catch { toast('Maç kaydedilemedi. Tarayıcı depolaması dolu ya da kapalı.'); return false; }
+  catch { toast(T('Could not save the game. Browser storage is full or turned off.')); return false; }
 }
 /** Değerlendirmenin saklanacak özeti; ilk satırın devam yolu dışındakiler atılır. */
 function packEval(ev) {
@@ -1192,7 +1194,7 @@ function openRecord(rec) {
   G.pos[0].ev = rec.evals?.[0] || null;
   Object.assign(G, {
     id: rec.id, date: new Date(rec.date), names: rec.names, clocks: { ...rec.clocks }, view: G.moves.length,
-    over: rec.over || { result: '*', reason: 'Yarıda kalan maç', termination: 'unterminated' }, summaryWhenDone: true,
+    over: rec.over ? { ...rec.over, reason: textKey(rec.over.reason) } : { result: '*', reason: 'Unfinished game', termination: 'unterminated' }, summaryWhenDone: true,
   });
   G.moves.forEach((_, i) => classify(i));
   render(false);
@@ -1203,13 +1205,13 @@ function importPgn() {
   const fail = t => { $('pgnError').textContent = t; $('pgnError').hidden = !t; };
   if (Net.blocks()) return;
   const text = $('pgnInput').value.trim().split(/\n(?=\[Event )/)[0];
-  if (!text) return fail('Önce bir PGN yapıştırın veya dosya seçin.');
+  if (!text) return fail(T('Paste a PGN or choose a file first.'));
   const c = new Chess();
-  try { c.loadPgn(text); } catch { return fail('PGN okunamadı. Metnin tamamını kopyaladığınızdan emin olun.'); }
+  try { c.loadPgn(text); } catch { return fail(T('Could not read the PGN. Make sure you copied the whole text.')); }
   const hist = c.history({ verbose: true }), h = c.getHeaders();
-  if (!hist.length) return fail('Bu PGN içinde hamle yok.');
+  if (!hist.length) return fail(T('This PGN contains no moves.'));
   const startFen = hist[0].before;
-  if (startFen !== START_FEN && fenProblem(startFen)) return fail('PGN kural dışı bir konumdan başlıyor.');
+  if (startFen !== START_FEN && fenProblem(startFen)) return fail(T('The PGN starts from an illegal position.'));
   fail('');
 
   const t = /^(\d+)(?:\+(\d+))?$/.exec(h.TimeControl || '');
@@ -1234,26 +1236,26 @@ function importPgn() {
   openRecord({
     id: null, date: d ? new Date(+d[1], d[2] - 1, +d[3]).getTime() : Date.now(),
     user: document.querySelector('input[name="pgnColor"]:checked').value, level: settings.level, tc, startFen, moves, clocks,
-    names: { w: name(h.White) || 'Beyaz', b: name(h.Black) || 'Siyah' },
-    over: { result, reason: 'PGN ile eklenen maç', termination: 'normal' },
+    names: { w: name(h.White) || T('White'), b: name(h.Black) || T('Black') },
+    over: { result, reason: 'Game added from PGN', termination: 'normal' },
   });
   saveGame();
   $('pgnInput').value = '';
-  toast('Maç eklendi, analiz ediliyor.');
+  toast(T('Game added, analysing.'));
 }
 
 function renderGames() {
   const list = readGames();
   $('gamesList').innerHTML = list.length ? list.map(g => {
     const r = g.over?.result, won = r === (g.user === 'w' ? '1-0' : '0-1');
-    const res = !r || r === '*' ? 'Yarıda' : r === '1/2-1/2' ? 'Berabere' : won ? 'Kazandınız' : 'Kaybettiniz';
-    const date = new Date(g.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+    const res = !r || r === '*' ? T('Unfinished') : r === '1/2-1/2' ? T('Draw') : won ? T('You won') : T('You lost');
+    const date = new Date(g.date).toLocaleDateString(langInfo().locale, { day: 'numeric', month: 'short', year: 'numeric' });
     return `<li data-id="${escHtml(g.id)}"><div class="g-main"><b>${res}</b> <span>${escHtml(g.opponent)}</span>
-      <small>${date} · ${g.user === 'w' ? 'Beyaz' : 'Siyah'} · ${Math.ceil(g.moves.length / 2)} hamle</small></div>
+      <small>${date} · ${g.user === 'w' ? T('White') : T('Black')} · ${T('moves: {n}', { n: Math.ceil(g.moves.length / 2) })}</small></div>
       <div class="g-score"><b>${g.elo ? `~${g.elo} Elo` : '–'}</b><small>${pct(g.acc ?? null)}</small></div>
-      <button class="btn" type="button" data-act="open">Analiz Et</button>
-      <button class="btn danger" type="button" data-act="del">Sil</button></li>`;
-  }).join('') : '<li class="empty">Henüz kayıtlı maç yok. Biten maçlar buraya kendiliğinden kaydedilir.</li>';
+      <button class="btn" type="button" data-act="open">${T('Analyse')}</button>
+      <button class="btn danger" type="button" data-act="del">${T('Delete')}</button></li>`;
+  }).join('') : `<li class="empty">${T('No saved games yet. Finished games are saved here automatically.')}</li>`;
 }
 
 // ============================================================ Kurulum
@@ -1269,15 +1271,32 @@ function customTime() {
   changeSetup({ custom: true, tc: `${read('customMin', 1, 180)}+${read('customInc', 0, 60)}` });
 }
 
-function init() {
+/** Metin içeren düğme listeleri; dil değişince yeniden kurulur. */
+function buildLists() {
   $('levels').innerHTML = LEVELS.map((l, i) =>
-    `<button type="button" class="level" role="radio" data-i="${i}" title="Skill ${l.skill} · ${l.elo} Elo${l.title ? ' · ' + l.title : ''}"><b>${i + 1}</b><span>${l.elo}</span></button>`).join('');
+    `<button type="button" class="level" role="radio" data-i="${i}" title="Skill ${l.skill} · ${l.elo} Elo${l.title ? ' · ' + T(l.title) : ''}"><b>${i + 1}</b><span>${l.elo}</span></button>`).join('');
   $('times').innerHTML = TIME_GROUPS.map(([name, list]) =>
-    `<div class="time-row"><span>${name}</span>${list.map(t => `<button type="button" role="radio" class="chip" data-tc="${t}">${t}</button>`).join('')}</div>`).join('');
+    `<div class="time-row"><span>${T(name)}</span>${list.map(t => `<button type="button" role="radio" class="chip" data-tc="${t}">${t}</button>`).join('')}</div>`).join('');
   $('boardThemes').innerHTML = BOARDS.map(([v, name, l, d]) =>
-    `<button type="button" role="radio" class="swatch" data-v="${v}" title="${name}" aria-label="Tahta: ${name}" style="background:conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)"></button>`).join('');
+    `<button type="button" role="radio" class="swatch" data-v="${v}" title="${T(name)}" aria-label="${T('Board: {name}', { name: T(name) })}" style="background:conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0)"></button>`).join('');
   $('pieceThemes').innerHTML = PIECE_SETS.map(([v, name]) =>
-    `<button type="button" role="radio" class="swatch" data-v="${v}" title="${name}" aria-label="Taş seti: ${name}"><img src="${pieceSrc('wN', v)}" alt=""></button>`).join('');
+    `<button type="button" role="radio" class="swatch" data-v="${v}" title="${T(name)}" aria-label="${T('Piece set: {name}', { name: T(name) })}"><img src="${pieceSrc('wN', v)}" alt=""></button>`).join('');
+}
+const fullscreenText = () => { $('btnFullscreen').textContent = document.fullscreenElement ? T('Exit Full Screen') : T('Full Screen'); };
+function changeLang(code) {
+  setLang(code);
+  buildLists();
+  Net.buildTimes();
+  fullscreenText();
+  if (!$('banner').hidden) showBanner(bannerKey);
+  if (promo) openPromo(promo.from, promo.to, promo.color);
+  document.querySelectorAll('.lcd').forEach(el => { delete el.dataset.t; });
+  $('fenError').hidden = true;
+  render(false);
+}
+
+function init() {
+  buildLists();
   if (settings.custom) [$('customMin').value, $('customInc').value] = settings.tc.split('+');
   $('threatToggle').checked = settings.threat;
   $('bestToggle').checked = settings.bestArrow;
@@ -1299,9 +1318,11 @@ function init() {
     renderStrips();
     renderSettings();
   });
+  $('langSelect').value = langInfo().code;
+  on('langSelect', e => changeLang(e.target.value), 'change');
   on('btnNew', () => { if (!Net.blocks()) newGame(); });
   on('btnFenLoad', loadFen);
-  on('btnFenCopy', () => copyText(G.pos[G.view].fen, 'FEN kopyalandı.'));
+  on('btnFenCopy', () => copyText(G.pos[G.view].fen, T('FEN copied.')));
 
   on('navFirst', () => goTo(0));
   on('navPrev', () => goTo(G.view - 1));
@@ -1312,13 +1333,13 @@ function init() {
   on('btnContinue', () => { if (!$('btnContinue').disabled) truncate(G.view); });
   on('btnUndo', () => { if (G.net) { Net.undo(); return; } const k = undoTarget(); if (k >= 0) truncate(k); });
   on('btnForce', () => gameEngine.hurry());
-  on('btnResign', () => { if (G.net) Net.resign(); else if (!G.over && G.moves.length) finish(G.user === 'w' ? '0-1' : '1-0', 'Terk'); });
-  on('btnPgnCopy', () => copyText(buildPgn(), 'PGN kopyalandı.'));
+  on('btnResign', () => { if (G.net) Net.resign(); else if (!G.over && G.moves.length) finish(G.user === 'w' ? '0-1' : '1-0', 'Resignation'); });
+  on('btnPgnCopy', () => copyText(buildPgn(), T('PGN copied.')));
   on('btnPgnSave', () => {
     const url = URL.createObjectURL(new Blob([buildPgn()], { type: 'application/x-chess-pgn' }));
     const a = document.createElement('a'), d = G.date, two = n => String(n).padStart(2, '0');
     a.href = url;
-    a.download = `satranc-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.pgn`;
+    a.download = `chess-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.pgn`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   });
@@ -1335,7 +1356,7 @@ function init() {
   on('goSame', () => { if (G.net) Net.rematch(); else rematch(G.user); });
   on('goSwap', () => rematch(other(G.user)));
   on('btnSummary', openGameOver);
-  on('btnSave', () => { if (saveGame()) toast('Maç kaydedildi. "Maçlarım" bölümünden açabilirsiniz.'); });
+  on('btnSave', () => { if (saveGame()) toast(T('Game saved. You can open it under "My Games".')); });
   on('btnGames', () => { renderGames(); $('games').showModal(); });
   on('gamesClose', () => $('games').close());
   on('pgnImport', importPgn);
@@ -1343,7 +1364,7 @@ function init() {
   pick('gamesList', 'button', b => {
     const id = b.closest('li').dataset.id;
     if (b.dataset.act === 'open') { const rec = readGames().find(g => g.id === id); if (rec) openRecord(rec); return; }
-    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Kalıcı sil?'; return; }
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = T('Delete for good?'); return; }
     if (G.id === id) G.id = null;
     writeGames(readGames().filter(g => g.id !== id));
     renderGames();
@@ -1372,9 +1393,9 @@ function init() {
   const fs = $('btnFullscreen');
   fs.addEventListener('click', async () => {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
-    catch { toast('Tarayıcı tam ekrana izin vermedi.'); }
+    catch { toast(T('The browser did not allow full screen.')); }
   });
-  document.addEventListener('fullscreenchange', () => { fs.textContent = document.fullscreenElement ? 'Tam Ekrandan Çık' : 'Tam Ekran Yap'; });
+  document.addEventListener('fullscreenchange', fullscreenText);
 
   newGame();
   setInterval(tick, 100);

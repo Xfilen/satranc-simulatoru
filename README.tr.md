@@ -4,6 +4,12 @@
 
 Tarayıcıda çalışan satranç antrenman uygulaması. Bilgisayara karşı oynamak ve analiz için sunucu gerekmez; aynı ağdaki iki kişi de küçük bir yerel sunucuyla karşılıklı oynayabilir. Derleme adımı yoktur.
 
+**Çevrimiçi oynayın:** https://xfilen.github.io/Chess-Simulator/
+
+## Dil
+
+Arayüz İngilizce (varsayılan), Almanca ve Türkçe kullanılabilir. Dili sağ üstteki menüden seçin; seçim tarayıcıda saklanır ve maç sürerken de değiştirilebilir. İki kişilik maçta her oyuncu farklı bir dil kullanabilir. Açılış adları her dilde İngilizcedir, hamleler uluslararası gösterimle (K, Q, R, B, N) yazılır.
+
 ## GitHub Pages'te yayınlama
 
 1. Bu klasörün tüm içeriğini (`lib` ve `pieces` dahil) bir GitHub deposunun kök dizinine yükleyin.
@@ -46,6 +52,7 @@ python sunucu.py
 | Dosya | İçerik |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | Uygulama |
+| `lang.js` | Arayüz metinleri: İngilizce, Almanca, Türkçe |
 | `ag.js`, `sunucu.py`, `Baslat.bat` | İki kişilik ağ maçı: tarayıcı tarafı, yerel sunucu ve başlatıcı |
 | `lib/stockfish.js`, `lib/stockfish.wasm` | Stockfish 19 lite, tek iş parçacıklı (SharedArrayBuffer gerekmez) |
 | `lib/chess.js` | chess.js 1.4.0, kural denetimi |
@@ -56,11 +63,12 @@ python sunucu.py
 
 - **Oyun motoru** seçilen seviyenin `Skill Level` ve `UCI_Elo` değerleriyle, `go wtime … btime … winc … binc …` komutuyla oynar. Stockfish'te `UCI_Elo` etkinken gücü o belirler. Elo sınırlı motorda uzun düşünmek gücü artırmadığı için hamle süresine `kalan süre / 75 + eklemenin yarısı` (en çok 15 sn) sınırı konmuştur.
 - **Koç motoru** Skill 9 / 2650 Elo ayarında her konumu 700 ms inceler. Hamle notları, zayıflatılmış son seçimden değil, tamamlanan son derinliğin satırlarından üretilir.
-- **Hamle notları** kazanma olasılığındaki kayba göre verilir: %5'in altı İyi, %5-10 Şüpheli, %10-20 Hata, %20 ve üzeri Büyük Hata. Harika, ikinci en iyi hamleden en az %10 iyi olan tek hamledir; Parlak, konumu bozmayan bir taş fedasıdır.
+- **Hamle notları** kazanma olasılığındaki kayba göre verilir: %5'in altı İyi, %5-10 Şüpheli, %10-20 Hata, %20 ve üzeri Büyük Hata. En İyi, motorun ilk tercihidir. Harika, ikinci en iyi hamleden en az %10 iyi olan tek hamledir; Parlak, konumu bozmayan bir taş fedasıdır.
 - **Tahmini Elo**, hamle başına ortalama santipiyon kaybından (`ACPL`) `3100 × e^(-0,01 × ACPL)` ile hesaplanır ve en az 10 hamle ister. Bilinen güçteki Stockfish seviyeleriyle denendi: ortalamalar güçle birlikte artıyor, ama tek maçta 300-400 puan, bazen daha fazla sapabiliyor.
 - **Maçlarım**: biten maçlar tarayıcının `localStorage` alanına kaydedilir. PGN yapıştırarak başka yerde oynanan maçlar da analiz edilebilir.
 - **Ağ maçında** kuralları iki tarayıcı da denetler; hamle sırası, saat ve maçın bitişi için sunucunun durumu geçerlidir.
 - **Saat** ilk hamle yapılınca işlemeye başlar.
+- **Çeviriler** `lang.js` içindeki tablodadır; her satırda İngilizce metin ile Almanca ve Türkçe karşılığı bulunur. Satırı olmayan metin İngilizce gösterilir.
 
 ## Lisanslar
 

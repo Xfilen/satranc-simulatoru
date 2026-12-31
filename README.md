@@ -4,7 +4,11 @@
 
 A chess training app that runs in the browser. Playing against the computer and analysing games need no server; two people on the same network can also play each other using a small local server. There is no build step.
 
-The app's interface is in Turkish. Button names below are given as they appear on screen, with the English meaning in brackets.
+**Play online:** https://xfilen.github.io/Chess-Simulator/
+
+## Language
+
+The interface is available in English (default), German and Turkish. Choose the language from the menu at the top right; the choice is remembered in the browser and can be changed in the middle of a game. In two-player games each player can use a different language. Opening names are always shown in English, and moves use the international notation (K, Q, R, B, N).
 
 ## Publishing on GitHub Pages
 
@@ -25,11 +29,11 @@ Double-clicking `index.html` is not enough: browsers do not allow Web Workers on
 ## Two-player games on the same network
 
 1. Open `Baslat.bat` on one computer. If Windows Firewall asks, allow access for **Private networks**.
-2. Click **2 Kişilik** (Two players) at the top, choose the clock and colour, then click **Maç Kur** (Create game).
-3. On another phone or computer on the same Wi-Fi network, open the address shown on screen (for example `http://192.168.1.5:8000`) and choose **Katıl** (Join).
+2. Click **Two Players** at the top, choose the clock and colour, then click **Create Game**.
+3. On another phone or computer on the same Wi-Fi network, open the address shown on screen (for example `http://192.168.1.5:8000`) and choose **Join**.
 
 - To try it on a single computer, just open `http://localhost:8000` in a second browser tab.
-- Premoves, the clock, live analysis, saving to "Maçlarım" (My games) and PGN also work in two-player games. The person who creates the game can turn live analysis off for both sides; it then becomes available when the game ends.
+- Premoves, the clock, live analysis, saving to "My Games" and PGN also work in two-player games. The person who creates the game can turn live analysis off for both sides; it then becomes available when the game ends.
 - Takebacks, draws and rematches require the opponent's consent.
 - If the page is reloaded or the connection drops, you return to the game where it left off; the clock keeps running in the meantime.
 - This mode does not work on the GitHub Pages address, because there is no server there to connect the two players. Only run the server on networks you trust: anyone on the network can open the page and join a waiting game.
@@ -48,6 +52,7 @@ Double-clicking `index.html` is not enough: browsers do not allow Web Workers on
 | File | Contents |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | The app |
+| `lang.js` | Interface texts in English, German and Turkish |
 | `ag.js`, `sunucu.py`, `Baslat.bat` | Two-player network games: browser side, local server and launcher |
 | `lib/stockfish.js`, `lib/stockfish.wasm` | Stockfish 19 lite, single-threaded (no SharedArrayBuffer needed) |
 | `lib/chess.js` | chess.js 1.4.0, rules checking |
@@ -58,11 +63,12 @@ Double-clicking `index.html` is not enough: browsers do not allow Web Workers on
 
 - **The game engine** plays with the `Skill Level` and `UCI_Elo` values of the chosen level, using the command `go wtime … btime … winc … binc …`. When `UCI_Elo` is active in Stockfish, it determines the strength. Because longer thinking does not make an Elo-limited engine stronger, move time is capped at `remaining time / 75 + half the increment` (15 s at most).
 - **The coach engine** examines each position for 700 ms at Skill 9 / 2650 Elo. Move ratings are derived from the lines of the last completed depth, not from the weakened final choice.
-- **Move ratings** are based on the loss in winning probability: under 5% is İyi (Good), 5-10% Şüpheli (Inaccuracy), 10-20% Hata (Mistake), and 20% or more Büyük Hata (Blunder). Harika (Great) is an only move that is at least 10% better than the second-best move; Parlak (Brilliant) is a piece sacrifice that does not damage the position.
+- **Move ratings** are based on the loss in winning probability: under 5% is Good, 5-10% Inaccuracy, 10-20% Mistake, and 20% or more Blunder. Best is the engine's first choice. Great is an only move that is at least 10% better than the second-best move; Brilliant is a piece sacrifice that does not damage the position.
 - **Estimated Elo** is calculated from the average centipawn loss per move (`ACPL`) as `3100 × e^(-0.01 × ACPL)` and requires at least 10 moves. It was tested with Stockfish levels of known strength: the averages rise with strength, but a single game can be off by 300-400 points, sometimes more.
-- **Maçlarım** (My games): finished games are saved in the browser's `localStorage`. Games played elsewhere can also be analysed by pasting their PGN.
+- **My Games**: finished games are saved in the browser's `localStorage`. Games played elsewhere can also be analysed by pasting their PGN.
 - **In network games** both browsers check the rules; the server's state is authoritative for whose turn it is, the clock and the end of the game.
 - **The clock** starts running once the first move is made.
+- **Translations** are in the table in `lang.js`; each row holds the English text with its German and Turkish versions. Text without a row is shown in English.
 
 ## Licences
 

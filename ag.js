@@ -4,7 +4,7 @@
  * Saatin ve hamle sırasının doğrusu sunucudadır: sync() yerel oyunu sunucunun durumuna eşitler. */
 const Net = (() => {
   const KEY = 'fide-sim-ag';
-  const OFFERS = { berabere: 'beraberlik öneriyor', geri: 'son hamlesini geri almak istiyor', rovans: 'rövanş istiyor' };
+  const OFFERS = { berabere: '{name} offers a draw.', geri: '{name} wants to take back the last move.', rovans: '{name} wants a rematch.' };
   let server = null;        // sunucunun son bilgisi; sunucu.py ile açılmadıysa null
   let room = null;          // {kod, token, v, tur, state, sending}
   let lobbyTimer = 0, listHtml = '', bannerOn = false;
@@ -15,8 +15,8 @@ const Net = (() => {
     try {
       res = await fetch(`api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       data = await res.json();
-    } catch { throw { status: 0, text: 'Sunucuya ulaşılamadı.' }; }
-    if (!res.ok) throw { status: res.status, text: data.hata, state: data.durum };
+    } catch { throw { status: 0, text: T('Could not reach the server.') }; }
+    if (!res.ok) throw { status: res.status, text: T(data.hata), state: data.durum };
     return data;
   }
   const auth = extra => ({ kod: room.kod, token: room.token, tur: room.tur, ...extra });
@@ -33,7 +33,7 @@ const Net = (() => {
   const hidden = () => live() && !G.net.analysis;
   /** Süren ağ maçı yanlışlıkla silinmesin. */
   function blocks() {
-    if (live()) toast('Önce ağ maçını bitirin ya da "2 Kişilik" penceresinden ayrılın.');
+    if (live()) toast(T('Finish the network game first, or leave it in the "Two Players" window.'));
     return live();
   }
 
@@ -67,7 +67,7 @@ const Net = (() => {
   function setBanner(on) {
     if (on === bannerOn) return;
     bannerOn = on;
-    if (on) showBanner('Sunucuyla bağlantı koptu, yeniden deneniyor. Sunucunun açık olduğu bilgisayarı ve Wi-Fi bağlantısını kontrol edin.');
+    if (on) showBanner('Connection to the server lost, retrying. Check the computer running the server and the Wi-Fi connection.');
     else $('banner').hidden = true;
   }
 
@@ -82,7 +82,7 @@ const Net = (() => {
   function roomGone() {
     const wasLive = live();
     forget();
-    if (wasLive) finish('*', 'Sunucu kapandı, maç yarıda kaldı', 'abandoned');
+    if (wasLive) finish('*', 'The server closed, the game was not finished', 'abandoned');
     else if (G) render(false);
     analyse();
   }
@@ -168,18 +168,19 @@ const Net = (() => {
   function endGame({ tip, taraf }) {
     const loses = taraf === 'w' ? '0-1' : '1-0', mine = taraf === G.user;
     if (tip === 'sure') flagFall(taraf);
-    else if (tip === 'anlasma') finish('1/2-1/2', 'Anlaşmalı beraberlik');
-    else if (tip === 'terk') finish(loses, mine ? 'Terk ettiniz' : 'Rakip terk etti');
-    else if (tip === 'yok') finish(loses, mine ? 'Bağlantınız koptuğu için' : 'Rakip geri dönmedi', 'abandoned');
+    else if (tip === 'anlasma') finish('1/2-1/2', 'Draw by agreement');
+    else if (tip === 'terk') finish(loses, mine ? 'You resigned' : 'Your opponent resigned');
+    else if (tip === 'yok') finish(loses, mine ? 'You lost the connection' : 'Your opponent did not return', 'abandoned');
     else checkEnd();
   }
 
   function notify(before, s) {
-    if (!before && s.hamleler.length) { if (!s.son) toast('Maça geri döndünüz.'); return; }
-    if (!before || before.durum === 'bekliyor') { toast(`Maç başladı. ${s.renk === 'w' ? 'Beyaz' : 'Siyah'} taşlar sizde.`); return; }
-    if (s.olay && s.olay.no !== before.olay?.no && s.olay.kim !== s.renk) toast('Rakip teklifinizi kabul etmedi.');
-    if (s.tur !== before.tur) toast(`Rövanş başladı. ${s.renk === 'w' ? 'Beyaz' : 'Siyah'} taşlar sizde.`);
-    else if (s.hamleler.length < before.hamleler.length) toast('Hamle geri alındı.');
+    const mineText = s.renk === 'w' ? T('You play White.') : T('You play Black.');
+    if (!before && s.hamleler.length) { if (!s.son) toast(T('You are back in the game.')); return; }
+    if (!before || before.durum === 'bekliyor') { toast(`${T('The game has started.')} ${mineText}`); return; }
+    if (s.olay && s.olay.no !== before.olay?.no && s.olay.kim !== s.renk) toast(T('Your opponent declined the offer.'));
+    if (s.tur !== before.tur) toast(`${T('The rematch has started.')} ${mineText}`);
+    else if (s.hamleler.length < before.hamleler.length) toast(T('The move was taken back.'));
   }
 
   /** Yerelde oynanan hamleyi sunucuya iletir; bağlantı koparsa ulaşana kadar dener. */
@@ -204,7 +205,7 @@ const Net = (() => {
   async function offer(tip, cevap) {
     if (!room) return;
     try { sync((await api('teklif', auth({ tip, cevap }))).durum); }
-    catch (e) { if (e.state) sync(e.state); toast(e.text || 'Teklif gönderilemedi.'); }
+    catch (e) { if (e.state) sync(e.state); toast(e.text || T('Could not send the offer.')); }
   }
   async function resign() {
     try { sync((await api('terk', auth())).durum); } catch (e) { toast(e.text); }
@@ -216,10 +217,10 @@ const Net = (() => {
   function renderNet() {
     const on = live(), theirs = G.net ? offerOf(false) : null, mine = G.net ? offerOf(true) : null;
     $('btnNet').classList.toggle('attention', !!G.net);
-    $('btnUndo').textContent = on ? (mine === 'geri' ? 'İstek Gönderildi' : 'Geri Alma İste') : 'Hamleyi Geri Al';
+    $('btnUndo').textContent = on ? (mine === 'geri' ? T('Request Sent') : T('Ask to Take Back')) : T('Take Back Move');
     $('btnDraw').hidden = !on;
-    $('btnDraw').textContent = mine === 'berabere' ? 'Teklif Gönderildi' : 'Beraberlik Öner';
-    $('btnResign').textContent = on && room.state.rakipYok ? 'Galibiyeti Al' : 'Terk Et';
+    $('btnDraw').textContent = mine === 'berabere' ? T('Offer Sent') : T('Offer Draw');
+    $('btnResign').textContent = on && room.state.rakipYok ? T('Claim Win') : T('Resign');
     if (G.net) {
       $('btnUndo').disabled ||= !on || !!mine;
       $('btnDraw').disabled = !G.moves.length || !!mine;
@@ -229,25 +230,25 @@ const Net = (() => {
       $('btnNew').classList.remove('attention');
     }
     $('offerBar').hidden = !theirs;
-    if (theirs) $('offerText').textContent = `${engineName()} ${OFFERS[theirs]}.`;
+    if (theirs) $('offerText').textContent = T(OFFERS[theirs], { name: engineName() });
   }
 
   function statusText() {
     if (!live()) return null;
-    if (room.state.rakipYok) return 'Rakip bir dakikadır bağlı değil. Bekleyebilir ya da galibiyeti alabilirsiniz';
-    if (!room.state.rakip) return 'Rakibin bağlantısı koptu, dönmesi bekleniyor';
-    if (sideToMove() !== G.user && !premove) return 'Sıra rakipte, ön hamle yapabilirsiniz';
+    if (room.state.rakipYok) return T('Your opponent has been offline for a minute. You can wait or claim the win');
+    if (!room.state.rakip) return T('Your opponent lost the connection, waiting for them to return');
+    if (sideToMove() !== G.user && !premove) return T('Your opponent is to move, you can premove');
     return null;
   }
 
   function fillRematch() {
     $('goSwap').hidden = !!G.net;
     $('goSame').disabled = false;
-    if (!G.net) { $('goSame').textContent = 'Aynı Ayarlarla Yeni Oyun'; return; }
+    if (!G.net) { $('goSame').textContent = T('New Game, Same Settings'); return; }
     const s = room.state;
     $('goSame').disabled = s.ayrildi || offerOf(true) === 'rovans';
-    $('goSame').textContent = s.ayrildi ? 'Rakip ayrıldı' : offerOf(true) ? 'Rövanş istendi, bekleniyor'
-      : offerOf(false) ? 'Rövanşı Kabul Et' : 'Rövanş İste (Renkler Değişir)';
+    $('goSame').textContent = s.ayrildi ? T('Opponent left') : offerOf(true) ? T('Rematch requested, waiting')
+      : offerOf(false) ? T('Accept Rematch') : T('Ask for Rematch (Colours Switch)');
   }
 
   function renderDialog() {
@@ -258,17 +259,17 @@ const Net = (() => {
       const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
       const urls = [...new Set([...(local ? [] : [location.origin]), ...server.adresler.map(a => `http://${a}:${server.port}`)])];
       $('netUrl').textContent = urls[0] || location.origin;
-      $('netUrlAlt').textContent = urls.length > 1 ? `Açılmazsa: ${urls.slice(1).join(', ')}` : '';
+      $('netUrlAlt').textContent = urls.length > 1 ? T('If it does not open: {list}', { list: urls.slice(1).join(', ') }) : '';
     }
     if (view === 'match') {
-      $('netMatch').textContent = `${s.adlar.w} (Beyaz) – ${s.adlar.b} (Siyah) · ${s.tc}`;
-      $('netLeave').textContent = live() ? 'Terk Et ve Ayrıl' : 'Maçtan Ayrıl';
+      $('netMatch').textContent = `${s.adlar.w} (${T('White')}) – ${s.adlar.b} (${T('Black')}) · ${s.tc}`;
+      $('netLeave').textContent = live() ? T('Resign and Leave') : T('Leave Game');
     }
     if (view === 'lobby') {
       const html = server.odalar.map(o => `<li><div class="g-main"><b>${escHtml(o.ad)}</b>
-        <small>${o.tc} · siz ${o.renk === 'w' ? 'Beyaz' : 'Siyah'} · ${o.analiz ? 'canlı analiz açık' : 'analiz maçtan sonra'}</small></div>
-        <button class="btn primary" type="button" data-kod="${o.kod}">Katıl</button></li>`).join('')
-        || '<li class="empty">Bekleyen maç yok. Aşağıdan bir maç kurun, diğer cihaz burada görüp katılsın.</li>';
+        <small>${o.tc} · ${o.renk === 'w' ? T('you play White') : T('you play Black')} · ${o.analiz ? T('live analysis on') : T('analysis after the game')}</small></div>
+        <button class="btn primary" type="button" data-kod="${o.kod}">${T('Join')}</button></li>`).join('')
+        || `<li class="empty">${T('No waiting games. Create one below, then join it here from the other device.')}</li>`;
       if (html !== listHtml) { $('netRooms').innerHTML = html; listHtml = html; }
     }
   }
@@ -293,27 +294,33 @@ const Net = (() => {
     const ad = $('netName').value.trim();
     remember({ ad });
     try {
-      const { token, durum } = await api(path, { ad, ...body });
+      const { token, durum } = await api(path, { ad: ad || T('Player'), ...body });
       if (room) detach();
       enter(token, durum);
       renderDialog();
-    } catch (e) { toast(e.text || 'Bağlanılamadı.'); await refresh(); renderDialog(); }
+    } catch (e) { toast(e.text || T('Could not connect.')); await refresh(); renderDialog(); }
+  }
+
+  /** Saat seçenekleri; dil değişince seçim korunarak yeniden kurulur. */
+  function buildTimes() {
+    const el = $('netTime'), old = el.value || settings.tc;
+    el.innerHTML = TIME_GROUPS.map(([name, list]) =>
+      `<optgroup label="${T(name)}">${list.map(t => `<option>${t}</option>`).join('')}</optgroup>`).join('');
+    if (settings.custom) el.insertAdjacentHTML('beforeend', `<optgroup label="${T('Custom')}"><option>${settings.tc}</option></optgroup>`);
+    el.value = old;
+    if (!el.value) el.value = '10+0';
   }
 
   async function init() {
     const on = (id, fn) => $(id).addEventListener('click', fn);
-    $('netTime').innerHTML = TIME_GROUPS.map(([name, list]) =>
-      `<optgroup label="${name}">${list.map(t => `<option${t === '10+0' ? ' selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('');
-    if (settings.custom) $('netTime').insertAdjacentHTML('beforeend', `<optgroup label="Özel"><option>${settings.tc}</option></optgroup>`);
-    $('netTime').value = settings.tc;
-    if (!$('netTime').value) $('netTime').value = '10+0';
+    buildTimes();
     $('netName').value = recall('localStorage').ad || '';
 
     on('btnNet', open);
     on('netClose', () => $('net').close());
     on('netCreate', () => begin('kur', { tc: $('netTime').value, renk: $('netColor').value, analiz: $('netAnalysis').checked }));
     on('netRooms', e => { const b = e.target.closest('button'); if (b) begin('katil', { kod: b.dataset.kod }); });
-    on('netCopy', () => copyText($('netUrl').textContent, 'Adres kopyalandı.'));
+    on('netCopy', () => copyText($('netUrl').textContent, T('Address copied.')));
     on('netCancel', () => detach());
     on('netLeave', () => { $('net').close(); leave(); });
     on('btnDraw', () => offer('berabere'));
@@ -340,6 +347,6 @@ const Net = (() => {
     return false;
   }
 
-  return { init, live, hidden, blocks, detach, sendMove, resign, statusText, render: renderNet, fillRematch,
+  return { init, buildTimes, live, hidden, blocks, detach, sendMove, resign, statusText, render: renderNet, fillRematch,
     undo: () => offer('geri'), rematch: () => offer('rovans', offerOf(false) ? true : undefined) };
 })();
