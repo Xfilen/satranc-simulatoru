@@ -1,3 +1,5 @@
+**Türkçe** | [English](README.en.md) | [Deutsch](README.de.md)
+
 # FIDE Satranç Turnuva Simülatörü
 
 Tarayıcıda çalışan satranç antrenman uygulaması. Bilgisayara karşı oynamak ve analiz için sunucu gerekmez; aynı ağdaki iki kişi de küçük bir yerel sunucuyla karşılıklı oynayabilir. Derleme adımı yoktur.
